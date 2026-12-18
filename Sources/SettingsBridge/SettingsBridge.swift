@@ -116,6 +116,7 @@ public struct SettingsState: Codable {
     public var folderNotice: SettingsNotice?
     public var s3Notice: SettingsNotice?
     public var apiNotice: SettingsNotice?
+    public var backupNotice: SettingsNotice?
 
     public init() {}
 }
@@ -130,6 +131,8 @@ public enum SettingsCommand: Codable {
     case chooseFolder, defaultFolder, migrate
     case saveS3(SettingsS3Fields, secret: String, test: Bool)
     case copyToken
+    /// Резервная копия людей и голосов: ключ шифрования в буфер обмена, восстановление из файла.
+    case copyBackupKey, restoreVoices
     case requestPermission(SettingsPermission), openPermission(SettingsPermission)
     case checkUpdates, installUpdate
 }

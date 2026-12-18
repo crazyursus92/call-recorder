@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControlActions {
     private var relaunchHelper: Process?
     private let diagnostics: FullAppDiagnostics?
     private var processing: AppProcessing?
+    private var extras: ExtrasSync?
     private var api: APIService?
     private var updates: UpdateController?
 
@@ -37,6 +38,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControlActions {
 
     private func receiveURL(_ url: String) {
         if let urlRouter { urlRouter.handle(url) } else { earlyURLs.append(url) }
+    }
+
+    /// Карточки людей и копия в S3 всего, кроме звука. Повод для прохода: запуск, изменения очереди
+    /// и обработки (recordingStateChanged), правки людей в окне библиотеки (extrasChanged).
+    private func startExtras() {
+        let extras = AppExtras.make(provider: configProvider)
+        self.extras = extras
+        DispatchQueue.global(qos: .utility).async {
+            AppExtras.refreshPeople()
+            extras.schedule(after: 10)
+        }
+        NotificationCenter.default.addObserver(forName: .recordingStateChanged, object: nil, queue: nil) { _ in
+            extras.schedule(after: 30)
+        }
+        DistributedNotificationCenter.default().addObserver(forName: .extrasChanged, object: nil, queue: nil) { _ in
+            extras.schedule(after: 5)
+        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -68,6 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControlActions {
             controller.allowManualRecordingForDiagnostics()
         } else { controller.start() }
         if diagnostics == nil { processing = AppProcessing(controller: controller) }
+        if diagnostics == nil, !DiagnosticIsolation.isActive { startExtras() }
         // Плашка записи: окно создаётся только на время записи.
         if diagnostics?.options.disabled.contains(.badge) != true {
             let ctrl = controller!

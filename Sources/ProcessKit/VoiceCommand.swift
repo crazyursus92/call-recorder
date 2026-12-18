@@ -63,10 +63,25 @@ public struct VoiceCommand {
     public static let maxRequestBytes = 1_048_576
     private let root: URL
     private let ownerName: String?
+    private let recordingFolders: [URL]
     private var bank: VoiceBank { VoiceBank(root: root) }
     private var processing: ProcessingCommand { ProcessingCommand(emit: { _ in }) }
 
-    public init(root: URL, ownerName: String?) { self.root = root; self.ownerName = ownerName }
+    public init(root: URL, ownerName: String?, recordingFolders: [URL] = []) {
+        self.root = root; self.ownerName = ownerName; self.recordingFolders = recordingFolders
+    }
+
+    /// Изменили ли люди после команды (нужно пересобрать карточки и отправить копию).
+    public static func changesPeople(_ input: Data) -> Bool {
+        guard let object = try? JSONSerialization.jsonObject(with: input) as? [String: Any],
+              let op = object["op"] as? String else { return false }
+        return ["assign", "confirm", "clear", "rename", "merge", "delete"].contains(op)
+    }
+
+    /// Карточки людей после изменения. Ошибка файлов не отменяет уже сохранённое в банке.
+    private func syncPeople(moved: [String: String] = [:]) {
+        _ = try? PeopleFiles(root: root, recordingFolders: recordingFolders).sync(movedNotes: moved)
+    }
 
     public func run(_ input: Data) async -> (code: Int32, response: Data) {
         do {
@@ -87,15 +102,21 @@ public struct VoiceCommand {
                     SpeakerStatus(speakerId: $0.id, embeddingStatus: status(cached, id: $0.id))
                 }))
             case "assign", "confirm", "clear":
-                return try success(await edit(request))
+                let result = try await edit(request)
+                syncPeople()
+                return try success(result)
             case "rename":
                 let id = try bank.rename(personId: required(request.personId), name: required(request.name), aliases: request.aliases)
+                syncPeople()
                 return try success(PersonResult(personId: id))
             case "merge":
-                let id = try bank.merge(sourceId: required(request.sourceId), targetId: required(request.targetId))
+                let source = try required(request.sourceId)
+                let id = try bank.merge(sourceId: source, targetId: required(request.targetId))
+                syncPeople(moved: source == id ? [:] : [source: id])
                 return try success(PersonResult(personId: id))
             case "delete":
                 let id = try bank.delete(personId: required(request.personId))
+                syncPeople()
                 return try success(PersonResult(personId: id))
             case "refresh":
                 guard let paths = request.recordingDirs, !paths.isEmpty, paths.count <= 100,

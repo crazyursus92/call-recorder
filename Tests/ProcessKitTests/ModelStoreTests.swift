@@ -115,9 +115,15 @@ final class ModelStoreTests: XCTestCase {
                     "https://huggingface.co@elsewhere.test/a", "https://huggingface.co:8443/a"] {
             XCTAssertFalse(HuggingFaceModels.allowed(try XCTUnwrap(URL(string: url)), storage: true))
         }
-        let storage = try XCTUnwrap(URL(string: "https://cas-bridge.xethub.hf.co/a"))
-        XCTAssertFalse(HuggingFaceModels.allowed(storage, storage: false))
-        XCTAssertTrue(HuggingFaceModels.allowed(storage, storage: true))
+        for host in ["cas-bridge.xethub.hf.co", "us.aws.cdn.hf.co", "eu.aws.cdn.hf.co", "cdn-lfs-us-1.hf.co", "cdn-lfs.huggingface.co"] {
+            let storage = try XCTUnwrap(URL(string: "https://\(host)/xet-bridge-us/abc?X-Amz-Signature=x"))
+            XCTAssertFalse(HuggingFaceModels.allowed(storage, storage: false), host)
+            XCTAssertTrue(HuggingFaceModels.allowed(storage, storage: true), host)
+        }
+        for url in ["https://hf.co.evil.example/a", "https://evilhf.co/a", "https://hf.co/a", "http://us.aws.cdn.hf.co/a",
+                    "https://us.aws.cdn.hf.co:8443/a", "https://cdn.huggingface.co.example/a"] {
+            XCTAssertFalse(HuggingFaceModels.allowed(try XCTUnwrap(URL(string: url)), storage: true), url)
+        }
     }
 
     func testActiveBundledFallbackAndExactRevision() throws {

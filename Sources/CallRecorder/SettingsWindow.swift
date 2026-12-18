@@ -11,6 +11,9 @@ struct SettingsServices {
     var saveCredentials: (S3Credentials) throws -> Void = { _ in }
     var testS3: (S3Config, S3Credentials?) async throws -> Void = { _, _ in }
     var token: () throws -> String = { "" }
+    var backupKey: () throws -> String = { "" }
+    /// nil — человек передумал (закрыл выбор файла или окно ключа).
+    var restoreVoices: () throws -> String? = { nil }
     var copy: (String) -> Void = { _ in }
     var permission: (SettingsPermission) -> SettingsAccess = { _ in .notDetermined }
     var requestPermission: (SettingsPermission) async -> Void = { _ in }
@@ -39,6 +42,8 @@ struct SettingsServices {
         }
         services.token = APITokenClipboard.token
         services.copy = { APITokenClipboard.copy($0) }
+        services.backupKey = { BackupCrypto.text(of: try BackupKeyStore.loadOrCreate()) }
+        services.restoreVoices = { try VoiceRestore.interactive(root: root) }
         services.permission = SettingsPermissionSystem.state
         services.requestPermission = SettingsPermissionSystem.request
         services.openPermission = SettingsPermissionSystem.open
@@ -219,6 +224,8 @@ final class SettingsBridgeHost {
         case .migrate: migrate()
         case let .saveS3(fields, secret, test): savedS3 = saveS3(fields, secret: secret, test: test)
         case .copyToken: copyToken()
+        case .copyBackupKey: copyBackupKey()
+        case .restoreVoices: restoreVoices()
         case let .requestPermission(permission): requestPermission(permission)
         case let .openPermission(permission): services.openPermission(permission)
         case .checkUpdates:
@@ -443,6 +450,26 @@ final class SettingsBridgeHost {
             }
         }
         return true
+    }
+
+    private func copyBackupKey() {
+        do {
+            services.copy(try services.backupKey())
+            state.backupNotice = SettingsNotice("Ключ скопирован. Сохраните его в менеджере паролей.")
+        } catch {
+            let details = PublicStatusFormat.sanitize(error.localizedDescription) ?? "ошибка"
+            state.backupNotice = SettingsNotice("Не удалось получить ключ: \(details)", isError: true)
+        }
+    }
+
+    private func restoreVoices() {
+        do {
+            guard let text = try services.restoreVoices() else { return }
+            state.backupNotice = SettingsNotice(text)
+        } catch {
+            let details = PublicStatusFormat.sanitize(error.localizedDescription) ?? "ошибка"
+            state.backupNotice = SettingsNotice("Не удалось восстановить: \(details)", isError: true)
+        }
     }
 
     private func copyToken() {

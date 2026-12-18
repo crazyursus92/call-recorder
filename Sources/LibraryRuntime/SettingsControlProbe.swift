@@ -128,6 +128,11 @@ final class SettingsControlProbe: NSObject {
         await select(.control)
         await press("copyToken")
         expect(app.model.state.apiNotice?.text == "Токен скопирован.", "Копирование токена")
+        await select(.s3)
+        await press("copyBackupKey")
+        expect(app.model.state.backupNotice?.text.hasPrefix("Ключ скопирован") == true, "Копирование ключа копии")
+        await press("restoreVoices")
+        expect(app.model.state.backupNotice?.text == "Восстановлено людей: 2.", "Восстановление голосов")
         await select(.permissions)
         for permission in [SettingsPermission.microphone, .systemAudio, .accessibility] {
             await press("open.\(permission.rawValue)")

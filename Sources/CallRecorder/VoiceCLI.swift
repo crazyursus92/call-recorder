@@ -18,7 +18,9 @@ enum VoiceCLI {
                     }
                 } catch { input = Data() }
             }
-            let result = await VoiceCommand(root: root, ownerName: ownerName).run(input)
+            let folders = [AppSettings.recordingsFolder()] + (AppSettings.previousRecordingsFolder().map { [$0] } ?? [])
+            let result = await VoiceCommand(root: root, ownerName: ownerName, recordingFolders: folders).run(input)
+            if result.code == 0, VoiceCommand.changesPeople(input) { ExtrasNotice.post() }
             var response = result.response
             response.append(0x0a)
             try? FileHandle.standardOutput.write(contentsOf: response)
@@ -55,7 +57,9 @@ enum VoiceCLI {
                 data.append(0x0a)
                 try? FileHandle.standardOutput.write(contentsOf: data)
             })
-            exit(await command.run(invocation))
+            let code = await command.run(invocation)
+            if code == 0 { ExtrasNotice.post() }
+            exit(code)
         }
         dispatchMain()
     }

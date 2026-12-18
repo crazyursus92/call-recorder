@@ -3,7 +3,7 @@ import Foundation
 import SQLite3
 
 public struct VoiceBank {
-    private let directory: URL
+    let directory: URL
     public init(root: URL) { directory = root.resolvingSymlinksInPath().appendingPathComponent("voices", isDirectory: true) }
 
     public func snapshot(recordingId: String, model: VoiceModel?) throws -> VoiceSnapshot {
@@ -160,7 +160,7 @@ public struct VoiceBank {
         return result
     }
 
-    private func open<T>(write: Bool, create: Bool = true, _ action: (VoiceDB) throws -> T) throws -> T? {
+    func open<T>(write: Bool, create: Bool = true, _ action: (VoiceDB) throws -> T) throws -> T? {
         let manager = FileManager.default
         let url = directory.appendingPathComponent("voicebank.sqlite")
         let path = url.path
@@ -270,14 +270,14 @@ public struct VoiceBank {
         PRAGMA user_version=1;
         """
 
-    private static func people(_ db: VoiceDB) throws -> [VoicePerson] {
+    static func people(_ db: VoiceDB) throws -> [VoicePerson] {
         try db.rows("SELECT id, name, aliases FROM people ORDER BY name, id") {
             VoicePerson(personId: try $0.requiredText(0), name: try $0.requiredText(1),
                         aliases: try decode([String].self, $0.blob(2)))
         }
     }
 
-    private static func canonical(_ id: String, _ db: VoiceDB) throws -> String {
+    static func canonical(_ id: String, _ db: VoiceDB) throws -> String {
         guard validIdentifier(id) else { throw VoiceBankError.invalid }
         let rows = try db.rows("SELECT id FROM people WHERE id=? UNION ALL SELECT person_id FROM redirects WHERE old_id=?",
                                [.text(id), .text(id)]) { try $0.requiredText(0) }
@@ -289,24 +289,24 @@ public struct VoiceBank {
         !text.isEmpty && text.utf8.count <= 256 && !text.contains("\0")
     }
 
-    private static func cleanName(_ text: String) throws -> String {
+    static func cleanName(_ text: String) throws -> String {
         let clean = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         guard !clean.isEmpty, clean.utf8.count <= 200, !clean.contains("\0") else { throw VoiceBankError.invalid }
         return clean
     }
 
-    private static func normalized(_ text: String) -> String {
+    static func normalized(_ text: String) -> String {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
             .folding(options: [.caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
             .precomposedStringWithCanonicalMapping
     }
 
-    private static func cleanAliases(_ aliases: [String]) throws -> [String] {
+    static func cleanAliases(_ aliases: [String]) throws -> [String] {
         guard aliases.count <= 50 else { throw VoiceBankError.invalid }
         return uniqueAliases(try aliases.map(cleanName))
     }
 
-    private static func uniqueAliases(_ aliases: [String], excluding: String = "") -> [String] {
+    static func uniqueAliases(_ aliases: [String], excluding: String = "") -> [String] {
         var seen = Set([normalized(excluding)])
         return aliases.filter { seen.insert(normalized($0)).inserted }
     }
@@ -325,7 +325,7 @@ public struct VoiceBank {
         return norm
     }
 
-    private static func encode<T: Encodable>(_ value: T) throws -> Data {
+    static func encode<T: Encodable>(_ value: T) throws -> Data {
         let encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase
         return try encoder.encode(value)

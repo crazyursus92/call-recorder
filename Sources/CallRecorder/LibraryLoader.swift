@@ -219,6 +219,8 @@ private enum SettingsFixture {
         result.loadCredentials = { credentials }
         result.saveCredentials = { credentials = $0 }
         result.token = { "fixture-token" }
+        result.backupKey = { "crvb1-fixture" }
+        result.restoreVoices = { "Восстановлено людей: 2." }
         result.chooseFolder = { _ in
             let folder = root.deletingLastPathComponent().appendingPathComponent("Новая папка записей")
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

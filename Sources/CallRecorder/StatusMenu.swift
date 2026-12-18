@@ -56,29 +56,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         button.toolTip = recording ? "Идёт запись звонка" : "Запись звонков"
     }
 
-    private static let idleImage: NSImage = {
-        let img = NSImage(systemSymbolName: "mic", accessibilityDescription: "Запись звонков")
-            ?? NSImage(size: NSSize(width: 18, height: 18))
-        img.isTemplate = true
-        return img
-    }()
-
-    /// Красная точка нужна цветной, поэтому не template: микрофон рисуем цветом меню.
-    private static let recordingImage: NSImage = {
-        let size = NSSize(width: 20, height: 18)
-        let mic = NSImage(systemSymbolName: "mic.fill", accessibilityDescription: "Идёт запись")
-        let img = NSImage(size: size, flipped: false) { rect in
-            if let mic {
-                let tinted = mic.withSymbolConfiguration(.init(paletteColors: [.labelColor])) ?? mic
-                tinted.draw(in: NSRect(x: 0, y: 1, width: 14, height: 16))
-            }
-            NSColor.systemRed.setFill()
-            NSBezierPath(ovalIn: NSRect(x: rect.maxX - 8, y: rect.maxY - 9, width: 8, height: 8)).fill()
-            return true
-        }
-        img.isTemplate = false
-        return img
-    }()
+    private static let idleImage = StatusIcon.idle()
+    private static let recordingImage = StatusIcon.recording()
 
     // MARK: NSMenuDelegate
 

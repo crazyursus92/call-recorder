@@ -248,8 +248,23 @@ upload-queue.json              очередь загрузки
 models/                        модели расшифровки (см. «Модели расшифровки»)
 ```
 
-Ключи в S3: `<prefix>/YYYY/MM/DD/<recording_id>/{mic.m4a,system.m4a,meta.json}`, где
+Ключи в S3: `<prefix>/YYYY/MM/DD/<recording_id>/{mic.m4a,system.m4a,meta.json,transcript.json,transcript.md}`, где
 `recording_id = yyyyMMdd-HHmmss-xxxx` (локальное время старта). Настройки — UserDefaults `org.aozhiganov.callrecorder`.
+
+### Люди и резервная копия
+
+Карточки людей лежат в `<корень данных>/people/<id>.md` (формат Obsidian); раздел «Заметки» в них ваш, приложение его
+не трогает. Если S3 включён, карточки уходят в `<prefix>/people/`, а банк голосов — зашифрованным файлом
+`<prefix>/people/voices.sqlite.enc`. Ключ шифрования хранится в Связке ключей; сохраните его копию кнопкой
+«Скопировать ключ резервной копии» (Настройки → S3) в менеджер паролей — без него копию не открыть.
+На новом Mac скачайте `voices.sqlite.enc` из S3 и нажмите «Восстановить из файла…».
+
+Перенос встреч и людей из архива заметок Obsidian (сначала проверка без записи):
+
+```sh
+CallRecorder.app/Contents/MacOS/CallRecorder --import-notes ~/папка-архива --dry-run
+CallRecorder.app/Contents/MacOS/CallRecorder --import-notes ~/папка-архива
+```
 
 ## Ограничения
 

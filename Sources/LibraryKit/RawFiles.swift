@@ -22,6 +22,7 @@ struct RawMeta: Decodable {
     var windowTitle: String?
     var split: RawSplit?
 }
+struct RawImport: Decodable { var title: String? }
 struct RawSplit: Decodable { var previousId: String?; var nextId: String? }
 struct RawSession: Decodable { var app: String?; var appName: String?; var windowTitle: String?; var split: RawSplit? }
 struct RawCapture: Decodable { var status: String?; var startedAt: String?; var sampleRate: Double?; var frames: Double? }

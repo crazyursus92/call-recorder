@@ -10,7 +10,14 @@ if CommandLine.arguments.dropFirst().first == "--voices" {
 if let first = CommandLine.arguments.dropFirst().first, first == "--process" || ProcessingCommand.modelCommands.contains(first) {
     let arguments = Array(CommandLine.arguments.dropFirst())
     if VoiceCLI.shouldProcessLocally(arguments) { VoiceCLI.processLocally(arguments: arguments) }
-    exit(ProcessingLoader.run(arguments: arguments))
+    let code = ProcessingLoader.run(arguments: arguments)
+    // Расшифровка готова или пересобрана: основной процесс отправит её в S3.
+    if code == 0, first == "--process" { ExtrasNotice.post() }
+    exit(code)
+}
+
+if CommandLine.arguments.dropFirst().first == ImportNotesCLI.argument {
+    exit(ImportNotesCLI.run(arguments: Array(CommandLine.arguments.dropFirst())))
 }
 
 let windowArguments = Array(CommandLine.arguments.dropFirst())

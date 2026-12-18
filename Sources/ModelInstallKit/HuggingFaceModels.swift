@@ -116,9 +116,11 @@ final class HuggingFaceModels: ModelRemote {
     static func allowed(_ url: URL, storage: Bool) -> Bool {
         guard url.scheme?.lowercased() == "https", url.port == nil || url.port == 443,
               url.user == nil, url.password == nil, let host = url.host?.lowercased() else { return false }
-        let storageHosts = ["cdn-lfs.huggingface.co", "cdn-lfs.hf.co", "cdn-lfs-us-1.hf.co",
-                            "cdn-lfs-eu-1.hf.co", "cas-bridge.xethub.hf.co"]
-        return host == Self.host || (storage && storageHosts.contains(host))
+        guard host != Self.host else { return true }
+        // Файлы моделей Hugging Face отдаёт со своих CDN, их имена меняются (cdn-lfs*.hf.co, us.aws.cdn.hf.co и т. п.).
+        // Пускаем любой поддомен hf.co, но только за файлами: каждый сверяется по размеру и контрольной сумме из списка.
+        guard storage else { return false }
+        return host == "cdn-lfs.huggingface.co" || (host.hasSuffix(".hf.co") && !host.hasPrefix("."))
     }
 
     private final class Transfer: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {

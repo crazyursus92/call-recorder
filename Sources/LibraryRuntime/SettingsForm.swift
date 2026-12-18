@@ -212,6 +212,17 @@ struct SettingsForm: View {
             } footer: {
                 hint("Ключ хранится в Связке ключей.")
             }
+            Section {
+                HStack(spacing: 8) {
+                    button("Скопировать ключ резервной копии", "copyBackupKey", .copyBackupKey)
+                    button("Восстановить из файла…", "restoreVoices", .restoreVoices)
+                }
+                notice(state.backupNotice)
+            } header: {
+                Text("Люди и голоса")
+            } footer: {
+                hint("Расшифровки и карточки людей уходят в S3 рядом с записями, отпечатки голосов — зашифрованным файлом people/voices.sqlite.enc. Сохраните ключ в менеджере паролей: без него копию не открыть.")
+            }
         }
     }
 

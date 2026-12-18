@@ -234,6 +234,9 @@ public struct Transcript: Codable, Equatable {
     public var language: String
     public var segments: [TranscriptSegment]
     public var speakers: [TranscriptSpeaker]
+    public init(language: String, segments: [TranscriptSegment], speakers: [TranscriptSpeaker]) {
+        self.language = language; self.segments = segments; self.speakers = speakers
+    }
 }
 
 public struct SpeakerOverrides: Codable, Equatable {
