@@ -32,7 +32,7 @@ final class BadgeTests: XCTestCase {
     func testFrameSticksToEdges() {
         let visible = NSRect(x: 0, y: 0, width: 1440, height: 875)
         let size = BadgePlacement.size, m = BadgePlacement.margin, inset = BadgePlacement.edgeInset
-        XCTAssertEqual(size, NSSize(width: 44, height: 130), "узкая вертикальная плашка")
+        XCTAssertEqual(size, NSSize(width: 44, height: 156), "узкая вертикальная плашка (с кнопкой экрана)")
         XCTAssertLessThanOrEqual(inset, 2, "прижата к краю")
         let right = BadgePlacement.frame(edge: .right, fraction: 0, visible: visible)
         XCTAssertEqual(right.maxX, visible.maxX - inset)
@@ -98,13 +98,13 @@ final class BadgeTests: XCTestCase {
     func testSnapRoundTrip() {
         let visible = NSRect(x: 0, y: 25, width: 1512, height: 920)
         // Бросили левее центра, где-то посередине по высоте → левый край, та же высота.
-        let dropped = NSRect(x: 300, y: 400, width: 44, height: 130)
+        let dropped = NSRect(x: 300, y: 400, width: 44, height: BadgePlacement.size.height)
         let (edge, f) = BadgePlacement.snap(frame: dropped, visible: visible)
         XCTAssertEqual(edge, .left)
         let placed = BadgePlacement.frame(edge: edge, fraction: f, visible: visible)
         XCTAssertEqual(placed.minY, dropped.minY, accuracy: 0.5)
         // Правее центра и за верхним краем → правый край, самый верх.
-        let (e2, f2) = BadgePlacement.snap(frame: NSRect(x: 1468, y: 2000, width: 44, height: 130), visible: visible)
+        let (e2, f2) = BadgePlacement.snap(frame: NSRect(x: 1468, y: 2000, width: 44, height: BadgePlacement.size.height), visible: visible)
         XCTAssertEqual(e2, .right)
         XCTAssertEqual(f2, 0)
     }
@@ -155,6 +155,40 @@ final class BadgeTests: XCTestCase {
                                                    Keys.badgeEdge: "right", Keys.badgeOffset: 0.33])
         let badge = RecordingBadge(state: { box.state }, prefs: prefs) { box.stops += 1 }
         return (badge, box, prefs)
+    }
+
+    func testScreenButtonTogglesSettingDuringRecording() throws {
+        _ = NSApplication.shared
+        let box = Box()
+        var screen = false, toggles: [Bool] = []
+        let prefs = DiagnosticPreferences(values: [Keys.showRecordingBadge: true, Keys.badgeEdge: "right", Keys.badgeOffset: 0.33])
+        let badge = RecordingBadge(state: { box.state }, prefs: prefs, screenOn: { screen },
+                                   onToggleScreen: { toggles.append($0); screen = $0 }) { box.stops += 1 }
+        box.state = .recording(startedAt: Date(), source: "zoom.us", bundleID: nil)
+        badge.update()
+        let panel = try XCTUnwrap(NSApp.windows.compactMap { $0 as? BadgePanel }.last)
+        let view = panel.badgeView
+        XCTAssertEqual(view.screenButton.frame, BadgeView.screenFrame(withIcon: false))
+        XCTAssertLessThanOrEqual(view.screenButton.frame.maxY, BadgePlacement.size.height - 8, "кнопка влезает в плашку")
+        XCTAssertFalse(view.screenOn)
+        XCTAssertEqual(view.screenButton.toolTip, BadgeView.screenOffTip)
+
+        view.screenButton.performClick(nil)
+        XCTAssertEqual(toggles, [true])
+        XCTAssertTrue(view.screenOn)
+        XCTAssertEqual(view.screenButton.toolTip, BadgeView.screenOnTip)
+        view.screenButton.performClick(nil)
+        XCTAssertEqual(toggles, [true, false])
+        XCTAssertFalse(view.screenOn)
+        XCTAssertEqual(box.stops, 0, "запись не останавливается")
+
+        box.state = .saving
+        badge.update()
+        XCTAssertFalse(view.screenButton.isEnabled)
+        badge.toggleScreen()
+        XCTAssertEqual(toggles, [true, false], "при сохранении не переключается")
+        box.state = nil
+        badge.update()
     }
 
     func testPanelExistsOnlyDuringRecordingAndIsInvisibleToCapture() throws {

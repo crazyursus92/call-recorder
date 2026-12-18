@@ -131,6 +131,7 @@ final class Harness {
     var screenAllowed = false
     var screens: [FakeScreen] = []
     var screenAccessRequests = 0
+    var savedRecordScreen: [Bool] = []
     var failSpeakerLaunch = false
     var speakerLaunches: [SpeakerLaunch] = []
     var speakerEvents: [SpeakerStartEvent] = []
@@ -172,7 +173,8 @@ final class Harness {
             screenCaptureGranted: { [unowned self] in screenAllowed },
             permissionState: { [unowned self] in permissions[$0] ?? .granted },
             requestPermission: { [unowned self] in permissionRequests.append($0) },
-            makeScreen: { [unowned self] dir in let screen = FakeScreen(dir: dir); screens.append(screen); return screen },
+            makeScreen: { [unowned self] file in let screen = FakeScreen(file: file); screens.append(screen); return screen },
+            saveRecordScreen: { [unowned self] in savedRecordScreen.append($0); settings.recordScreen = $0 },
             requestScreenAccess: { [unowned self] in screenAccessRequests += 1 },
             launchSpeaker: { [unowned self] launch in
                 if failSpeakerLaunch { throw FakeCapture.Boom() }

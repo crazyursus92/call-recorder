@@ -22,6 +22,16 @@ public enum ScreenRecordingPlan {
     public static let maxWidth = 1920
     public static let bitsPerSecond = 1_200_000
 
+    /// Файл для очередного куска видео в папке записи: `screen.mov`, если экран в этой записи ещё не писали,
+    /// иначе `screen-2.mov`, `screen-3.mov`… (экран выключили и снова включили с плашки).
+    public static func file(in directory: URL, exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) -> URL {
+        let first = directory.appendingPathComponent(filename)
+        guard exists(first) else { return first }
+        var n = 2
+        while exists(directory.appendingPathComponent("screen-\(n).mov")) { n += 1 }
+        return directory.appendingPathComponent("screen-\(n).mov")
+    }
+
     /// Размер кадра: исходные пропорции, ширина не больше `maxWidth`, обе стороны чётные (H.264).
     public static func size(display width: Int, _ height: Int, maxWidth: Int = maxWidth) -> (width: Int, height: Int) {
         guard width > 0, height > 0 else { return (2, 2) }
@@ -46,6 +56,12 @@ public final class ScreenRecorder: NSObject, ScreenRecordingPort, SCStreamOutput
 
     public init(directory: URL) {
         url = directory.appendingPathComponent(ScreenRecordingPlan.filename)
+        super.init()
+    }
+
+    /// Писать в указанный файл (см. `ScreenRecordingPlan.file(in:)`).
+    public init(file: URL) {
+        url = file
         super.init()
     }
 

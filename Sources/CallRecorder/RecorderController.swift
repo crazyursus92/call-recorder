@@ -26,9 +26,12 @@ struct RecorderDeps {
     var screenCaptureGranted: () -> Bool = { SpeakerPermission.granted }
     var permissionState: (CapturePermission) -> PermissionState = { AudioPermissions.state($0) }
     var requestPermission: (CapturePermission) -> Void = { p in Task { _ = await AudioPermissions.request(p) } }
-    var makeScreen: (URL) -> ScreenRecordingPort? = { dir in
-        if #available(macOS 14.2, *) { return ScreenRecorder(directory: dir) } else { return nil }
+    /// Аргумент — файл видео в папке записи (`ScreenRecordingPlan.file(in:)`).
+    var makeScreen: (URL) -> ScreenRecordingPort? = { file in
+        if #available(macOS 14.2, *) { return ScreenRecorder(file: file) } else { return nil }
     }
+    /// Переключатель на плашке меняет ту же настройку, что «Настройки → Запись → Записывать экран».
+    var saveRecordScreen: (Bool) -> Void = { AppSettings.defaults.set($0, forKey: Keys.recordScreen) }
     var requestScreenAccess: () -> Void = { _ = CGRequestScreenCaptureAccess() }
     var launchSpeaker: (SpeakerLaunch) throws -> SpeakerTrackerPort = { try SpeakerTrackerProcess($0) }
     var speakerEvent: (SpeakerStartEvent) -> Void = SpeakerStartEvent.log
@@ -503,7 +506,7 @@ final class RecorderController {
             deps.requestScreenAccess()
             return nil
         }
-        guard let screen = deps.makeScreen(dir) else { return nil }
+        guard let screen = deps.makeScreen(ScreenRecordingPlan.file(in: dir)) else { return nil }
         let exec = deps.exec
         screen.onFailure = { [weak self] message in
             exec.main {
@@ -517,6 +520,35 @@ final class RecorderController {
         }
         screen.start()
         return screen
+    }
+
+    /// Настройка «Записывать экран» (её показывает переключатель на плашке).
+    var recordsScreen: Bool { applied.recordScreen }
+
+    /// Переключатель на плашке: сохраняет настройку и сразу включает или выключает экран в текущей записи.
+    /// Звук не прерывается. Повторное включение в той же записи пишет следующий файл (`screen-2.mov`…).
+    func setRecordScreen(_ on: Bool) {
+        deps.saveRecordScreen(on)
+        applied.recordScreen = on
+        if phase == .recording, var s = session {
+            if on, s.screen == nil {
+                s.screen = startScreen(in: s.directory, recordingID: s.id)
+                session = s
+                lastError = screenIssue
+            } else if !on, let screen = s.screen {
+                s.screen = nil
+                session = s
+                let hadIssue = screenIssue != nil && lastError == screenIssue
+                screenIssue = nil
+                if hadIssue { lastError = nil }
+                deps.exec.background { screen.stopAndWait(timeout: 10) }
+            } else if !on, screenIssue != nil {
+                if lastError == screenIssue { lastError = nil }
+                screenIssue = nil
+            }
+        }
+        log.notice("record screen toggled: \(on, privacy: .public)")
+        post()
     }
 
     func splitManually() {

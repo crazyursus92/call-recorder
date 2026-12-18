@@ -94,7 +94,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControlActions {
         // Плашка записи: окно создаётся только на время записи.
         if diagnostics?.options.disabled.contains(.badge) != true {
             let ctrl = controller!
-            let badge = RecordingBadge(state: { BadgeState.from(ctrl) }, prefs: AppSettings.defaults) { [weak self] in
+            let badge = RecordingBadge(state: { BadgeState.from(ctrl) }, prefs: AppSettings.defaults,
+                                       screenOn: { ctrl.recordsScreen },
+                                       onToggleScreen: { ctrl.setRecordScreen($0) }) { [weak self] in
                 self?.controller.stopManually()
             }
             if let diagnostics { badge.trace = { diagnostics.note($0) } }

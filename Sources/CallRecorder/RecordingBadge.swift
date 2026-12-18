@@ -34,7 +34,7 @@ enum BadgeEdge: String { case left, right }
 
 /// Геометрия плашки: край экрана + доля высоты от верха (переживает смену разрешения/экрана).
 enum BadgePlacement {
-    static let size = NSSize(width: 44, height: 130)
+    static let size = NSSize(width: 44, height: 156)
     /// Отступ сверху/снизу visibleFrame.
     static let margin: CGFloat = 8
     /// Отступ от бокового края: прижата вплотную.
@@ -83,6 +83,9 @@ final class RecordingBadge {
     private let state: () -> BadgeState?
     private let prefs: AppPreferences
     private let onStop: () -> Void
+    /// Включена ли запись экрана (переключатель на плашке) и что делать при нажатии.
+    private let screenOn: () -> Bool
+    private let onToggleScreen: (Bool) -> Void
     /// Явное решение пользователя в текущей записи (⌃⌥⌘H, «скрыть»); сбрасывается, когда запись закончилась.
     private(set) var sessionOverride: Bool?
     private var panel: BadgePanel?
@@ -97,9 +100,13 @@ final class RecordingBadge {
     var panelFrame: NSRect? { panel?.frame }
     var panelWindowNumber: Int? { panel?.windowNumber }
 
-    init(state: @escaping () -> BadgeState?, prefs: AppPreferences, onStop: @escaping () -> Void) {
+    init(state: @escaping () -> BadgeState?, prefs: AppPreferences,
+         screenOn: @escaping () -> Bool = { false }, onToggleScreen: @escaping (Bool) -> Void = { _ in },
+         onStop: @escaping () -> Void) {
         self.state = state
         self.prefs = prefs
+        self.screenOn = screenOn
+        self.onToggleScreen = onToggleScreen
         self.onStop = onStop
     }
 
@@ -130,6 +137,14 @@ final class RecordingBadge {
                               override: sessionOverride) else { destroy(); return }
         if panel == nil { create() }
         panel?.badgeView.apply(st, source: lastSource, bundleID: lastBundleID)
+        panel?.badgeView.setScreen(on: screenOn())
+    }
+
+    /// Кнопка экрана на плашке.
+    func toggleScreen() {
+        guard case .recording = state() else { return }
+        onToggleScreen(!screenOn())
+        update()
     }
 
     /// ⌃⌥⌘H: скрыть/показать в текущей записи, настройку не меняет.
@@ -150,6 +165,7 @@ final class RecordingBadge {
         let p = BadgePanel()
         p.badgeView.onStop = { [weak self] in self?.onStop() }
         p.badgeView.onHide = { [weak self] in self?.hideForSession() }
+        p.badgeView.onToggleScreen = { [weak self] in self?.toggleScreen() }
         p.badgeView.onDragMoved = { [weak self] mouse, y in self?.dragMoved(mouse: mouse, proposedMinY: y) }
         p.badgeView.onDragEnded = { [weak self] in self?.dragEnded() }
         panel = p
@@ -347,11 +363,12 @@ enum BadgeIcon {
     }
 }
 
-/// Содержимое плашки сверху вниз: ● · REC · 12:34 · иконка приложения-источника (если есть) · ■. По наведению вместо точки — «скрыть».
+/// Содержимое плашки сверху вниз: ● · REC · 12:34 · иконка приложения-источника (если есть) · ■ · экран вкл/выкл. По наведению вместо точки — «скрыть».
 /// Перетаскивается за фон вдоль края.
 final class BadgeView: NSVisualEffectView {
     var onStop: (() -> Void)?
     var onHide: (() -> Void)?
+    var onToggleScreen: (() -> Void)?
     var onDragMoved: ((_ mouse: NSPoint, _ proposedMinY: CGFloat) -> Void)?
     var onDragEnded: (() -> Void)?
 
@@ -361,6 +378,8 @@ final class BadgeView: NSVisualEffectView {
     let iconView = NSImageView(frame: NSRect(x: 13, y: 66, width: 18, height: 18))
     let stopButton = BadgeButton(frame: stopFrame(withIcon: true))
     let hideButton = BadgeButton(frame: NSRect(x: 12, y: 6, width: 20, height: 20))
+    let screenButton = BadgeButton(frame: screenFrame(withIcon: true))
+    private(set) var screenOn = false
     private(set) var hovering = false
     private var iconKey: String?
     private var timer: Timer?
@@ -388,8 +407,16 @@ final class BadgeView: NSVisualEffectView {
 
     /// ■ под иконкой; без иконки — по центру освободившегося места.
     static func stopFrame(withIcon: Bool) -> NSRect {
-        NSRect(x: 10, y: withIcon ? 94 : 80, width: 24, height: 24)
+        NSRect(x: 10, y: withIcon ? 94 : 77, width: 24, height: 24)
     }
+
+    /// Переключатель записи экрана — под ■.
+    static func screenFrame(withIcon: Bool) -> NSRect {
+        stopFrame(withIcon: withIcon).offsetBy(dx: 0, dy: 26)
+    }
+
+    static let screenOnTip = "Экран записывается. Нажмите, чтобы выключить"
+    static let screenOffTip = "Экран не записывается. Нажмите, чтобы включить"
 
     static let innerRadius: CGFloat = 14
     static let outerRadius: CGFloat = 4
@@ -436,8 +463,10 @@ final class BadgeView: NSVisualEffectView {
         configure(hideButton, symbol: "eye.slash", size: 11, tip: "Скрыть плашку до конца записи (⌃⌥⌘H)",
                   action: #selector(hideTapped))
         hideButton.isHidden = true
+        configure(screenButton, symbol: "display", size: 13, tip: Self.screenOffTip, action: #selector(screenTapped))
+        setScreen(on: false)
         // Фиксированные кадры без autolayout: окно не ужимается и секундный тик не запускает разметку.
-        for v in [dot, recLabel, timeView, iconView, stopButton, hideButton] as [NSView] { addSubview(v) }
+        for v in [dot, recLabel, timeView, iconView, stopButton, screenButton, hideButton] as [NSView] { addSubview(v) }
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
                                        owner: self, userInfo: nil))
     }
@@ -463,6 +492,7 @@ final class BadgeView: NSVisualEffectView {
             iconView.image = img
             iconView.isHidden = img == nil
             stopButton.frame = Self.stopFrame(withIcon: img != nil)
+            screenButton.frame = Self.screenFrame(withIcon: img != nil)
         }
         switch st {
         case .recording(let started, _, _):
@@ -474,6 +504,7 @@ final class BadgeView: NSVisualEffectView {
             recLabel.textColor = .systemRed
             timeView.color = .white
             stopButton.isEnabled = true
+            screenButton.isEnabled = true
             tick()
             startTimer()
         case .saving:
@@ -488,6 +519,7 @@ final class BadgeView: NSVisualEffectView {
             if timeView.string.isEmpty { timeView.setText("--:--") }
             timeView.color = .secondaryLabelColor
             stopButton.isEnabled = false
+            screenButton.isEnabled = false
         }
         iconView.toolTip = source
     }
@@ -512,6 +544,15 @@ final class BadgeView: NSVisualEffectView {
 
     @objc private func stopTapped() { onStop?() }
     @objc private func hideTapped() { onHide?() }
+    @objc private func screenTapped() { onToggleScreen?() }
+
+    /// Включено — белый значок экрана, выключено — тусклый.
+    func setScreen(on: Bool) {
+        screenOn = on
+        screenButton.contentTintColor = on ? .white : .tertiaryLabelColor
+        screenButton.toolTip = on ? Self.screenOnTip : Self.screenOffTip
+        screenButton.setAccessibilityLabel(on ? "Запись экрана включена" : "Запись экрана выключена")
+    }
 
     // MARK: Наведение и перетаскивание
 
