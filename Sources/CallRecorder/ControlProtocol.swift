@@ -171,6 +171,12 @@ struct ControlStatus: Equatable {
     }
 
     var isRecording: Bool { phase == .recording }
+
+    /// Смена фазы (запись началась, закончилась, сохраняется) отправляется окну без паузы на объединение.
+    static func sendsImmediately(sent: RecorderController.Phase?, now: RecorderController.Phase) -> Bool {
+        sent != now
+    }
+
     var canToggle: Bool { phase == .idle || phase == .recording }
     var canRestart: Bool { phase == .idle && supportsRestart }
     var canSplit: Bool { isRecording && supportsSplit }

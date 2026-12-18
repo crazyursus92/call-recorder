@@ -82,7 +82,7 @@ struct AnalysisSheet: View {
                 ForEach(PromptTemplate.builtin, id: \.id) { Text($0.shortName).tag($0.id) }
             }
             .pickerStyle(.segmented).labelsHidden().controlSize(.large).fixedSize()
-            if installed == false { message(center.service.missingCLI) }
+            if installed == false { message(center.service.unavailable) }
             status
             resultArea
             footer
@@ -172,7 +172,7 @@ struct AnalysisSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(center.service.destination + " Аудио не отправляется.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                if installed == nil { Text("Проверяем программу…").font(.caption).foregroundStyle(.secondary) }
+                if installed == nil { Text("Проверяем сервис…").font(.caption).foregroundStyle(.secondary) }
             }
             Spacer(minLength: 8)
             Button("Закрыть") { dismiss() }.keyboardShortcut(.cancelAction)

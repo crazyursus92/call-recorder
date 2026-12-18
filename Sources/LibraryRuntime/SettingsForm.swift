@@ -124,14 +124,15 @@ struct SettingsForm: View {
                 toggle("Разбирать встречи автоматически", .autoAnalysis,
                        detail: "После расшифровки текст встречи уходит в выбранный сервис, и вкладки «Резюме», «Задачи» и «Договорённости» заполняются сами.")
                 Picker("Сервис разбора", selection: binding({ state.analysisService }, SettingsCommand.analysisService)) {
-                    Text("Claude").tag("claude-code")
-                    Text("ChatGPT").tag("codex-cli")
+                    ForEach(AnalysisSettings.services, id: \.id) { Text($0.title).tag($0.id) }
                 }
                 .accessibilityIdentifier("analysisService")
+                analysisServiceDetails
+                notice(state.analysisNotice)
             } header: {
                 Text("Разбор встреч")
             } footer: {
-                hint("Нужна установленная программа Claude Code или Codex с входом по подписке. Выбранный сервис используется и для кнопки «Разобрать». Уже разобранные встречи повторно не отправляются, пока не изменится расшифровка.")
+                hint("Выбранный сервис используется и для кнопки «Разобрать». Уже разобранные встречи повторно не отправляются, пока не изменится расшифровка.")
             }
             Section {
                 if inlineModelPicker {
@@ -147,6 +148,56 @@ struct SettingsForm: View {
             } footer: {
                 hint("Выбранная модель используется для новых расшифровок и полной повторной обработки.")
             }
+        }
+    }
+
+    /// Что нужно выбранному сервису: программа по подписке, адрес и модель Ollama или ключ и модель API.
+    @ViewBuilder private var analysisServiceDetails: some View {
+        switch state.analysisService {
+        case "claude-code":
+            hint("Нужна программа Claude Code с входом по подписке (команда claude в Терминале).")
+        case "codex-cli":
+            hint("Нужна программа Codex с входом по подписке ChatGPT (команда codex login в Терминале).")
+        case "ollama":
+            textRow("Адрес Ollama", id: "analysis.ollamaURL", text: binding({ state.ollamaURL }, SettingsCommand.ollamaURL),
+                    prompt: AnalysisSettings.defaultOllamaURL)
+            textRow("Модель", id: "analysis.ollamaModel", text: binding({ state.ollamaModel }, SettingsCommand.ollamaModel),
+                    prompt: "первая установленная")
+            hint("Расшифровка не покидает этот Mac, если Ollama запущена на нём. Установите Ollama и скачайте модель командой ollama pull. Длинные встречи требуют много памяти.")
+        default:
+            let service = state.analysisService
+            let isAnthropic = service == "anthropic-api"
+            textRow("Модель", id: "analysis.model.\(service)",
+                    text: binding({ isAnthropic ? state.anthropicModel : state.openAIModel }) {
+                        SettingsCommand.analysisModel(service: service, model: $0)
+                    },
+                    prompt: isAnthropic ? AnalysisSettings.defaultAnthropicModel : AnalysisSettings.defaultOpenAIModel)
+            LabeledContent("Ключ API") {
+                HStack(spacing: 8) {
+                    SettingsTextField(text: $model.analysisKey, title: "Ключ API", id: "analysis.key",
+                                      prompt: state.analysisKeys[service] == true ? "Сохранён" : nil,
+                                      secure: true)
+                        .frame(minWidth: 140, idealWidth: 220, maxWidth: 220)
+                    Button("Сохранить") {
+                        model.send(.saveAnalysisKey(service: service, key: model.analysisKey))
+                        model.analysisKey = ""
+                    }
+                    .disabled(model.analysisKey.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .accessibilityIdentifier("analysis.saveKey")
+                    if state.analysisKeys[service] == true {
+                        Button("Удалить") { model.send(.saveAnalysisKey(service: service, key: "")) }
+                            .accessibilityIdentifier("analysis.deleteKey")
+                    }
+                }
+            }
+            hint("Ключ хранится в Связке ключей этого Mac. Оплата — по тарифу \(isAnthropic ? "Anthropic" : "OpenAI") за использование API.")
+        }
+    }
+
+    private func textRow(_ title: String, id: String, text: Binding<String>, prompt: String) -> some View {
+        LabeledContent(title) {
+            SettingsTextField(text: text, title: title, id: id, prompt: prompt, secure: false)
+                .frame(minWidth: 140, idealWidth: 300, maxWidth: 300)
         }
     }
 

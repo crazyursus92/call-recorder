@@ -8,6 +8,9 @@ import UploadKit
 @MainActor
 struct SettingsServices {
     var loadCredentials: () -> S3Credentials? = { nil }
+    /// Ключи API разбора (Связка ключей): есть ли ключ и сохранение (пустой удаляет).
+    var hasAnalysisKey: (String) -> Bool = { _ in false }
+    var saveAnalysisKey: (String, String) throws -> Void = { _, _ in }
     var saveCredentials: (S3Credentials) throws -> Void = { _ in }
     var testS3: (S3Config, S3Credentials?) async throws -> Void = { _, _ in }
     var token: () throws -> String = { "" }
@@ -36,6 +39,8 @@ struct SettingsServices {
         var services = Self()
         services.loadCredentials = { CredentialStore.load() }
         services.saveCredentials = { try CredentialStore.save($0) }
+        services.hasAnalysisKey = { AnalysisKeyStore.load($0) != nil }
+        services.saveAnalysisKey = { try AnalysisKeyStore.save($1, account: $0) }
         services.testS3 = { config, credentials in
             let queue = UploadQueue(root: root, config: { credentials.map { (config, $0) } })
             try await queue.testConnection()
@@ -121,7 +126,7 @@ final class SettingsBridgeHost {
     ]
 
     /// Сервисы разбора, первый — по умолчанию (значения AnalysisService).
-    static let analysisServices = ["claude-code", "codex-cli"]
+    static let analysisServices = AnalysisSettings.services.map(\.id)
 
     init(preferences: AppPreferences, services: SettingsServices, root: URL, folderLocked: Bool) {
         self.preferences = preferences
@@ -143,6 +148,11 @@ final class SettingsBridgeHost {
         state.ownNames = preferences.string(forKey: Keys.speakerOwnNames) ?? ""
         state.analysisService = Self.analysisServices.contains(preferences.string(forKey: Keys.analysisService) ?? "")
             ? preferences.string(forKey: Keys.analysisService)! : Self.analysisServices[0]
+        state.ollamaURL = preferences.string(forKey: AnalysisSettings.ollamaURLKey) ?? ""
+        state.ollamaModel = preferences.string(forKey: AnalysisSettings.ollamaModelKey) ?? ""
+        state.anthropicModel = preferences.string(forKey: AnalysisSettings.anthropicModelKey) ?? ""
+        state.openAIModel = preferences.string(forKey: AnalysisSettings.openAIModelKey) ?? ""
+        refreshAnalysisKeys()
         state.s3.endpoint = preferences.string(forKey: Keys.s3Endpoint) ?? ""
         state.s3.region = preferences.string(forKey: Keys.s3Region) ?? ""
         state.s3.bucket = preferences.string(forKey: Keys.s3Bucket) ?? ""
@@ -188,7 +198,37 @@ final class SettingsBridgeHost {
         case let .analysisService(id):
             guard Self.analysisServices.contains(id) else { break }
             state.analysisService = id
+            state.analysisNotice = nil
             write(id, Keys.analysisService)
+        case let .ollamaURL(text):
+            // Текст как есть: поле шлёт каждый символ. Пустой или неверный адрес при разборе заменяется адресом по умолчанию.
+            state.ollamaURL = text
+            state.analysisNotice = AnalysisSettings.normalizedOllamaURL(text) == nil
+                ? SettingsNotice("Адрес Ollama должен начинаться с http:// или https://.", isError: true) : nil
+            write(text, AnalysisSettings.ollamaURLKey)
+        case let .ollamaModel(text):
+            state.ollamaModel = text
+            write(text, AnalysisSettings.ollamaModelKey)
+        case let .analysisModel(service, model):
+            switch service {
+            case "anthropic-api":
+                state.anthropicModel = model
+                write(model, AnalysisSettings.anthropicModelKey)
+            case "openai-api":
+                state.openAIModel = model
+                write(model, AnalysisSettings.openAIModelKey)
+            default: break
+            }
+        case let .saveAnalysisKey(service, key):
+            guard let account = AnalysisSettings.keyAccount(for: service) else { break }
+            do {
+                try services.saveAnalysisKey(account, key)
+                let empty = key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                state.analysisNotice = SettingsNotice(empty ? "Ключ удалён." : "Ключ сохранён в Связке ключей.", isError: false)
+            } catch {
+                state.analysisNotice = SettingsNotice(error.localizedDescription, isError: true)
+            }
+            refreshAnalysisKeys()
         case let .enableApp(id, enabled):
             if apps.choices.contains(id) {
                 apps.setEnabled(enabled, id: id)
@@ -309,6 +349,13 @@ final class SettingsBridgeHost {
         if let key = Self.preferenceKeys[option] { write(enabled, key) }
         state.toggles[option] = enabled
         if option == .upload { refreshS3() }
+    }
+
+    private func refreshAnalysisKeys() {
+        for (id, _) in AnalysisSettings.services {
+            guard let account = AnalysisSettings.keyAccount(for: id) else { continue }
+            state.analysisKeys[id] = services.hasAnalysisKey(account)
+        }
     }
 
     private func refreshApps() {

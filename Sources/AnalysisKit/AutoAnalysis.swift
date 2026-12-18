@@ -1,13 +1,14 @@
 import Foundation
 import LibraryKit
 import LLMKit
+import SettingsBridge
 
 /// Разбор после расшифровки без нажатия «Разобрать»: включается в настройках, по умолчанию выключен.
 /// Делает «Резюме» и «Решения и задачи» — их показывают вкладки встречи.
 public enum AutoAnalysis {
     /// Ключи UserDefaults: переключатель в настройках и сервис, общий с листом «Разобрать».
-    public static let enabledKey = "autoAnalysis"
-    public static let serviceKey = "analysisService"
+    public static let enabledKey = AnalysisSettings.enabledKey
+    public static let serviceKey = AnalysisSettings.serviceKey
     public static let templates: [PromptTemplate] = [.summary, .decisions]
 
     public struct Outcome: Equatable, Sendable {

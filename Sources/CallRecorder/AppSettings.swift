@@ -1,4 +1,5 @@
 import Foundation
+import SettingsBridge
 import DetectKit
 import UploadKit
 
@@ -26,8 +27,8 @@ enum Keys {
     static let updateAuto = "updateAuto"
     static let updateLastCheck = "updateLastCheck"
     /// Разбор после расшифровки и его сервис (общий с листом «Разобрать»); см. AutoAnalysis.
-    static let autoAnalysis = "autoAnalysis"
-    static let analysisService = "analysisService"
+    static let autoAnalysis = AnalysisSettings.enabledKey
+    static let analysisService = AnalysisSettings.serviceKey
     // Плашка записи (не из контракта, только приложение).
     static let showRecordingBadge = "showRecordingBadge"
     static let badgeEdge = "badgeEdge"

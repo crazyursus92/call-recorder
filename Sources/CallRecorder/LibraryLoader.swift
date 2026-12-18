@@ -225,6 +225,8 @@ private enum SettingsFixture {
             Keys.recordingsFolder: archive.path, Keys.recordingsFolderPrevious: recordings.path,
             Keys.s3Upload: true, Keys.s3Endpoint: "https://s3.example.test", Keys.s3Region: "ru-central1",
             Keys.s3Bucket: "meeting-archive",
+            // Снимки разных сервисов разбора: CALLRECORDER_SNAPSHOT_ANALYSIS=ollama|anthropic-api|openai-api.
+            Keys.analysisService: ProcessInfo.processInfo.environment["CALLRECORDER_SNAPSHOT_ANALYSIS"] ?? "claude-code",
         ])
     }
 
@@ -234,6 +236,9 @@ private enum SettingsFixture {
         result.loadCredentials = { credentials }
         result.saveCredentials = { credentials = $0 }
         result.token = { "fixture-token" }
+        var analysisKeys = ["anthropic-api": "fixture"]
+        result.hasAnalysisKey = { analysisKeys[$0] != nil }
+        result.saveAnalysisKey = { account, key in analysisKeys[account] = key.isEmpty ? nil : key }
         result.backupKey = { "crvb1-fixture" }
         result.restoreVoices = { "Восстановлено людей: 2." }
         result.chooseFolder = { _ in

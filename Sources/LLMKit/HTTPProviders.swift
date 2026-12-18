@@ -37,10 +37,13 @@ public struct OllamaProvider: LLMProvider {
             chosen = first
         }
         let transcript = try String(contentsOf: input, encoding: .utf8)
+        let text = prompt + "\n\n" + transcript
         let body: [String: Any] = [
             "model": chosen,
-            "prompt": prompt + "\n\n" + transcript,
+            "prompt": text,
             "stream": false,
+            // По умолчанию Ollama берёт короткое окно и молча обрезает длинную расшифровку.
+            "options": ["num_ctx": Self.contextLength(for: text)],
         ]
         let start = Date()
         let obj = try await postJSON(path: "/api/generate", body: body, timeout: timeout)
@@ -49,6 +52,11 @@ public struct OllamaProvider: LLMProvider {
             throw LLMError.badOutput("в ответе /api/generate нет поля response")
         }
         return LLMResult(text: text, provider: id, model: (obj["model"] as? String) ?? chosen, duration: duration)
+    }
+
+    /// Окно модели под текст: примерно токен на два символа и запас на ответ, от 8 до 64 тысяч токенов.
+    static func contextLength(for text: String) -> Int {
+        min(65_536, max(8_192, text.count / 2 + 4_096))
     }
 
     private func getJSON(path: String, timeout: TimeInterval) async throws -> [String: Any] {

@@ -40,7 +40,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .recording: return "новая запись при смене встречи название окна показывать плашку записи индикатор запускать при входе"
         case .autorecord: return "автозапись звонков записывать автоматически приложения добавить удалить Zoom Телемост задержка старта задержка остановки исключения bundle ID"
         case .speakers: return "определять говорящих Zoom Телемост моё имя в звонках участники сохранять отладочные снимки трекера разрешить запись экрана перезапуск"
-        case .processing: return "обрабатывать только от сети питание не обрабатывать во время записи модель для расшифровки Whisper разделение собеседников Community-1"
+        case .processing: return "обрабатывать только от сети питание не обрабатывать во время записи модель для расшифровки Whisper разделение собеседников Community-1 разбор встреч автоматически сервис Claude Code Codex ChatGPT Ollama локальная модель Anthropic OpenAI API ключ"
         case .storage: return "текущая папка каталог выбрать по умолчанию перенести существующие записи хранить загруженные записи локальное хранение удаление срок"
         case .s3: return "выгружать в s3 выгрузка бакет облако эндпойнт регион префикс path-style access key id secret key ключ сохранить проверить подключение"
         case .control: return "API для программ скопировать токен разрешить управление ссылками callrecorder публиковать статус для виджетов"
@@ -160,6 +160,8 @@ final class SettingsWindowModel: ObservableObject {
     @Published private(set) var state = SettingsState()
     @Published var s3 = SettingsS3Fields()
     @Published var secret = ""
+    /// Новый ключ API разбора: только до нажатия «Сохранить», в состоянии окна не хранится.
+    @Published var analysisKey = ""
     weak var secretField: NSTextField?
 
     private let call: SettingsCall

@@ -85,7 +85,10 @@ JSONL начинается строкой `{"schema":1,"app":"<bundle id>"}`, д
 ## recording_id и ключи S3
 
 Автоматический разбор: настройка `autoAnalysis` (по умолчанию выключена) и сервис `analysisService`
-(`claude-code` | `codex-cli`, общий с листом «Разобрать»). После успешного `--process <каталог>` процесс обработки
+(`claude-code` | `codex-cli` | `ollama` | `anthropic-api` | `openai-api`, общий с листом «Разобрать»).
+Для `ollama` — `analysisOllamaURL` и `analysisOllamaModel` (пусто — адрес по умолчанию и первая модель из `/api/tags`),
+для API — `analysisAnthropicModel` и `analysisOpenAIModel` (пусто — модель по умолчанию). Ключи API — в Связке ключей,
+service `CallRecorder.AnalysisAPI`, account `anthropic-api` или `openai-api`; в UserDefaults и в логи не попадают. После успешного `--process <каталог>` процесс обработки
 запускает отдельный `CallRecorder --analyze <каталог>` в своей сессии и не ждёт его. `--analyze` ждёт блокировку
 `<root>/auto-analysis.lock` (разборы по одному), заново проверяет настройку и делает шаблоны `summary` и `decisions`,
 у которых нет результата для текущего `transcript.json`. Результаты — в `analysis.json` записи; в S3 он не уходит.

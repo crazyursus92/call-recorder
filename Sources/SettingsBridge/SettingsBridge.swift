@@ -99,6 +99,14 @@ public struct SettingsState: Codable {
     public var models: [SettingsModelChoice] = []
     public var selectedModel = ""
     public var analysisService = "claude-code"
+    /// Как ввёл человек; пустое — значение по умолчанию (подсказка в поле).
+    public var ollamaURL = ""
+    public var ollamaModel = ""
+    public var anthropicModel = ""
+    public var openAIModel = ""
+    /// Есть ли ключ в Связке ключей: id сервиса → да/нет. Сам ключ в окно не передаётся.
+    public var analysisKeys: [String: Bool] = [:]
+    public var analysisNotice: SettingsNotice?
     public var folder = ""
     public var hasCustomFolder = false
     public var folderLocked = false
@@ -129,8 +137,10 @@ public enum SettingsCommand: Codable {
     case exclusions(String), ownNames(String)
     case enableApp(String, Bool), addApp, removeApp(String)
     case selectModel(String), openModels
-    /// Сервис разбора: `claude-code` или `codex-cli`.
+    /// Сервис разбора (id из AnalysisSettings.services), адрес и модель Ollama, модели API, ключ API (пустой удаляет).
     case analysisService(String)
+    case ollamaURL(String), ollamaModel(String), analysisModel(service: String, model: String)
+    case saveAnalysisKey(service: String, key: String)
     case chooseFolder, defaultFolder, migrate
     case saveS3(SettingsS3Fields, secret: String, test: Bool)
     case copyToken

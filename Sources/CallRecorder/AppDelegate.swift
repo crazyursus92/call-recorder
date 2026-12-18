@@ -18,6 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControlActions {
     private var earlyURLs: [String] = []
     private var hotKeysOK = false
     private var statusPending = false
+    /// Фаза в последнем отправленном окну состоянии: её смену отправляем сразу, без паузы.
+    private var sentPhase: RecorderController.Phase?
     private var relaunchHelper: Process?
     private let diagnostics: FullAppDiagnostics?
     private var processing: AppProcessing?
@@ -354,6 +356,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControlActions {
 
     func sendStatus() {
         statusPending = false
+        sentPhase = controller.phase
         var s = ControlStatus.make(from: controller, autoRecord: AppSettings.autoRecord, hotkeys: hotKeysOK)
         s.menuIconHidden = statusMenu?.isItemOnScreen == false
         DistributedNotificationCenter.default().postNotificationName(.controlStatus, object: nil,
@@ -361,9 +364,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControlActions {
                                                                      deliverImmediately: true)
     }
 
-    /// Изменения объединяются за 0,3 с (прогресс загрузки может приходить часто).
+    /// Изменения объединяются за 0,3 с (прогресс загрузки может приходить часто),
+    /// а начало и конец записи уходят сразу: кнопка в окне не ждёт лишнего.
     private func scheduleStatus() {
-        guard launcher.isRunning(WindowProcess.libraryArg), !statusPending else { return }
+        guard launcher.isRunning(WindowProcess.libraryArg) else { return }
+        if ControlStatus.sendsImmediately(sent: sentPhase, now: controller.phase) { sendStatus(); return }
+        guard !statusPending else { return }
         statusPending = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
             MainActor.assumeIsolated { if self?.statusPending == true { self?.sendStatus() } }

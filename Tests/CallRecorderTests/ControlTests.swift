@@ -56,6 +56,13 @@ final class ControlTests: XCTestCase {
 
     // MARK: Команды
 
+    func testPhaseChangeIsSentImmediately() {
+        XCTAssertTrue(ControlStatus.sendsImmediately(sent: nil, now: .idle))
+        XCTAssertTrue(ControlStatus.sendsImmediately(sent: .idle, now: .recording))
+        XCTAssertTrue(ControlStatus.sendsImmediately(sent: .recording, now: .saving))
+        XCTAssertFalse(ControlStatus.sendsImmediately(sent: .recording, now: .recording))
+    }
+
     func testParseRequiresMatchingToken() {
         let info = ControlMessage(command: .toggleRecording).userInfo(token: "abc")
         XCTAssertEqual(ControlMessage.parse(info, expectedToken: "abc"), ControlMessage(command: .toggleRecording))

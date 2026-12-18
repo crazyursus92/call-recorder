@@ -82,7 +82,7 @@ final class AutoAnalysisTests: XCTestCase {
         // Те же значения у настроек основного приложения (Keys, SettingsBridgeHost.analysisServices).
         XCTAssertEqual(AutoAnalysis.enabledKey, "autoAnalysis")
         XCTAssertEqual(AutoAnalysis.serviceKey, "analysisService")
-        XCTAssertEqual(AnalysisService.allCases.map(\.rawValue), ["claude-code", "codex-cli"])
+        XCTAssertEqual(AnalysisService.allCases.map(\.rawValue), ["claude-code", "codex-cli", "ollama", "anthropic-api", "openai-api"])
     }
 
     func testServiceFallsBackToClaude() {

@@ -50,6 +50,7 @@ final class HTTPProviderTests: XCTestCase {
         // Модель выбрана первая из /api/tags, stream=false, расшифровка в prompt.
         XCTAssertEqual(generateBody?["model"] as? String, "llama3:8b")
         XCTAssertEqual(generateBody?["stream"] as? Bool, false)
+        XCTAssertEqual((generateBody?["options"] as? [String: Any])?["num_ctx"] as? Int, 8_192)
         let prompt = generateBody?["prompt"] as? String ?? ""
         XCTAssertTrue(prompt.contains("Сделай резюме"))
         XCTAssertTrue(prompt.contains("Обсудили план"))
@@ -185,5 +186,11 @@ final class HTTPProviderTests: XCTestCase {
         } catch let e as LLMError {
             XCTAssertEqual(e, .missingKey)
         }
+    }
+
+    func testOllamaContextGrowsWithLongTranscriptsAndIsCapped() {
+        XCTAssertEqual(OllamaProvider.contextLength(for: "коротко"), 8_192)
+        XCTAssertEqual(OllamaProvider.contextLength(for: String(repeating: "а", count: 40_000)), 24_096)
+        XCTAssertEqual(OllamaProvider.contextLength(for: String(repeating: "а", count: 1_000_000)), 65_536)
     }
 }

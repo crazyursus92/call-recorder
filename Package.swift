@@ -41,7 +41,7 @@ let package = Package(
         // Логика библиотеки встреч без UI и без зависимостей от ProcessKit (иначе дубли классов в основном процессе).
         .target(name: "LibraryKit", linkerSettings: [.linkedFramework("AVFoundation"), .linkedFramework("CoreServices")]),
         // Разбор расшифровки через Claude Code или Codex: логика без UI. Основной процесс её не линкует.
-        .target(name: "AnalysisKit", dependencies: ["LLMKit", "LibraryKit"]),
+        .target(name: "AnalysisKit", dependencies: ["LLMKit", "LibraryKit", "SettingsBridge"]),
         .target(name: "SettingsBridge"),
         .target(name: "LibraryRuntime", dependencies: ["LibraryKit", "AnalysisKit", "SettingsBridge"], linkerSettings: [
             .linkedFramework("SwiftUI"), .linkedFramework("AppKit"), .linkedFramework("AVFoundation"),
