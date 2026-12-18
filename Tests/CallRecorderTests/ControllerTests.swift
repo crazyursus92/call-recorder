@@ -129,6 +129,8 @@ final class Harness {
     var sounds = 0, holds = 0, releases = 0
     var micClients: [MicClient] = []
     var screenAllowed = false
+    var screens: [FakeScreen] = []
+    var screenAccessRequests = 0
     var failSpeakerLaunch = false
     var speakerLaunches: [SpeakerLaunch] = []
     var speakerEvents: [SpeakerStartEvent] = []
@@ -170,6 +172,8 @@ final class Harness {
             screenCaptureGranted: { [unowned self] in screenAllowed },
             permissionState: { [unowned self] in permissions[$0] ?? .granted },
             requestPermission: { [unowned self] in permissionRequests.append($0) },
+            makeScreen: { [unowned self] dir in let screen = FakeScreen(dir: dir); screens.append(screen); return screen },
+            requestScreenAccess: { [unowned self] in screenAccessRequests += 1 },
             launchSpeaker: { [unowned self] launch in
                 if failSpeakerLaunch { throw FakeCapture.Boom() }
                 speakerLaunches.append(launch); let tracker = FakeSpeakerTracker(); trackers.append(tracker); return tracker

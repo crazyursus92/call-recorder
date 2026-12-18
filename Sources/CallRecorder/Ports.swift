@@ -65,6 +65,8 @@ struct SettingsSnapshot: Equatable {
     var speakerDebugRetentionHours: Double = 48
     var speakerOwnNames: String = ""
     var splitOnTitleChange: Bool = true
+    /// «Записывать экран»: видео основного дисплея рядом со звуком (по умолчанию выключено).
+    var recordScreen: Bool = false
     /// Папка записей, выбранная пользователем; nil — `<root>/recordings`.
     var recordingsFolder: URL? = nil
     /// Переключатель «Выгружать в S3».
@@ -80,6 +82,7 @@ struct SettingsSnapshot: Equatable {
                                 speakerDebugRetentionHours: AppSettings.defaults.object(forKey: Keys.speakerDebugRetentionHours) as? Double ?? 48,
                                 speakerOwnNames: AppSettings.defaults.string(forKey: Keys.speakerOwnNames) ?? "",
                                 splitOnTitleChange: AppSettings.defaults.object(forKey: Keys.splitOnTitleChange) as? Bool ?? true,
+                                recordScreen: AppSettings.defaults.bool(forKey: Keys.recordScreen),
                                 recordingsFolder: AppSettings.customRecordingsFolder(),
                                 s3Upload: AppSettings.s3UploadEnabled(),
                                 s3UploadSince: AppSettings.s3UploadSince())

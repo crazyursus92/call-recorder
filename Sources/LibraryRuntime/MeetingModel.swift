@@ -186,6 +186,13 @@ final class MeetingModel: ObservableObject {
 
     func revealInFinder() { SystemActions.current.reveal(summary.directory) }
 
+    /// Видео экрана этой встречи (настройка «Записывать экран»), если оно есть.
+    var screenVideo: URL? {
+        let url = summary.directory.appendingPathComponent("screen.mov")
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+    func openScreenVideo() { if let screenVideo { SystemActions.current.openFile(screenVideo) } }
+
     /// Своё название встречи (`title.json`). Пустое возвращает прежнее; копия уходит в S3 следующим проходом.
     func rename(_ text: String) {
         // Ничего не меняется: то же название или пустое, когда своего названия и так нет.

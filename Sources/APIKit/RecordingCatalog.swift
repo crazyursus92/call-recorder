@@ -1,4 +1,5 @@
 import Foundation
+import MeetingSearch
 
 struct RecordingCatalog {
     static let files = ["mic.m4a", "system.m4a", "meta.json", "transcript.json", "transcript.md"]
@@ -119,6 +120,63 @@ struct RecordingCatalog {
             records.append(record)
         }
         return Page(recordings: records, nextBefore: nil)
+    }
+
+    struct SearchHit: Encodable {
+        let recording: Recording
+        let snippets: [SearchSnippet]
+    }
+
+    struct SearchPage: Encodable {
+        let results: [SearchHit]
+        /// Подходящих встреч больше, чем `limit`: стоит сузить запрос или период.
+        let truncated: Bool
+    }
+
+    /// День в формате YYYY-MM-DD → yyyyMMdd (как в начале id записи).
+    static func day(_ value: String) -> String? {
+        let parts = value.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
+              parts.allSatisfy({ $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) }) else { return nil }
+        return parts.joined()
+    }
+
+    /// Поиск по названиям, итогам разбора и расшифровкам, новые встречи сверху.
+    /// `since`/`until` — дни yyyyMMdd включительно (по дате начала записи).
+    func search(query: String, since: String?, until: String?, limit: Int) -> SearchPage {
+        var ids = Set<String>()
+        for root in roots {
+            for id in root.names() where Self.validID(id) && id != current {
+                let day = String(id.prefix(8))
+                if let since, day < since { continue }
+                if let until, day > until { continue }
+                ids.insert(id)
+            }
+        }
+        var hits: [SearchHit] = []
+        for id in ids.sorted(by: >) {
+            if Task.isCancelled { break }
+            guard let finalized = finalized(id, in: roots), let record = recording(id, finalized, query: nil) else { continue }
+            let dir = finalized.directory
+            let transcript = (try? LocalFile(in: dir, name: "transcript.md").contents(upTo: 16 * 1024 * 1024))
+                .flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            let summaries = (try? LocalFile(in: dir, name: AnalysisTexts.fileName).contents(upTo: 4 * 1024 * 1024))
+                .map(AnalysisTexts.decode)?.map(\.text) ?? []
+            let document = MeetingDocument(title: record.title ?? "", summaries: summaries, transcript: transcript)
+            let snippets = MeetingSearch.snippets(document, query: query)
+            guard !snippets.isEmpty else { continue }
+            if hits.count == limit { return SearchPage(results: hits, truncated: true) }
+            hits.append(SearchHit(recording: record, snippets: snippets))
+        }
+        return SearchPage(results: hits, truncated: false)
+    }
+
+    /// Итоги разбора одной встречи (`analysis.json`); пусто, если её не разбирали.
+    func analysis(_ id: String) throws -> [AnalysisTexts.Result] {
+        guard id != current else { throw HTTPError.conflict }
+        guard let finalized = finalized(id, in: roots) else { throw HTTPError.notFound }
+        guard let data = try? LocalFile(in: finalized.directory, name: AnalysisTexts.fileName).contents(upTo: 4 * 1024 * 1024) else { return [] }
+        return AnalysisTexts.decode(data)
     }
 
     func recording(_ id: String) -> Recording? {

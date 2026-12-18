@@ -18,6 +18,7 @@ let package = Package(
     targets: [
         .target(name: "CaptureKit", linkerSettings: [
             .linkedFramework("CoreAudio"), .linkedFramework("AudioToolbox"), .linkedFramework("AVFoundation"),
+            .linkedFramework("CoreMedia"), .linkedFramework("ScreenCaptureKit"),
         ]),
         .target(name: "DetectKit", linkerSettings: [
             .linkedFramework("CoreAudio"), .linkedFramework("AppKit"), .linkedFramework("ApplicationServices"),
@@ -39,7 +40,8 @@ let package = Package(
         .target(name: "ModelInstallKit", dependencies: ["ProcessKit", "ProcessingLock"]),
         .target(name: "ProcessingScheduler", dependencies: ["ProcessKit"]),
         // Логика библиотеки встреч без UI и без зависимостей от ProcessKit (иначе дубли классов в основном процессе).
-        .target(name: "LibraryKit", linkerSettings: [.linkedFramework("AVFoundation"), .linkedFramework("CoreServices")]),
+        .target(name: "MeetingSearch"),
+        .target(name: "LibraryKit", dependencies: ["MeetingSearch"], linkerSettings: [.linkedFramework("AVFoundation"), .linkedFramework("CoreServices")]),
         // Разбор расшифровки через Claude Code или Codex: логика без UI. Основной процесс её не линкует.
         .target(name: "AnalysisKit", dependencies: ["LLMKit", "LibraryKit", "SettingsBridge"]),
         .target(name: "SettingsBridge"),
@@ -47,7 +49,7 @@ let package = Package(
             .linkedFramework("SwiftUI"), .linkedFramework("AppKit"), .linkedFramework("AVFoundation"),
         ]),
         // API на 127.0.0.1 живёт в приложении; MCP — отдельная программа и ходит в этот API.
-        .target(name: "APIKit", linkerSettings: [.linkedFramework("Network")]),
+        .target(name: "APIKit", dependencies: ["MeetingSearch"], linkerSettings: [.linkedFramework("Network")]),
         .target(name: "MCPKit"),
         .target(name: "UpdateKit", linkerSettings: [.linkedFramework("Security")]),
         .executableTarget(name: "updatectl"),
@@ -68,7 +70,8 @@ let package = Package(
         .testTarget(name: "NotesImportTests", dependencies: ["NotesImport", "ProcessKit", "VoiceBank"]),
         .testTarget(name: "ProcessKitTests", dependencies: ["ProcessKit", "ModelInstallKit", "ProcessingLock", "ProcessingScheduler", "SpeakerTimelineTypes", "VoiceBank"]),
         .testTarget(name: "LibraryKitTests", dependencies: ["LibraryKit"]),
-        .testTarget(name: "APIKitTests", dependencies: ["APIKit"]),
+        .testTarget(name: "APIKitTests", dependencies: ["APIKit", "MeetingSearch"]),
+        .testTarget(name: "MeetingSearchTests", dependencies: ["MeetingSearch"]),
         .testTarget(name: "MCPKitTests", dependencies: ["MCPKit", "APIKit"]),
         .testTarget(name: "SettingsBridgeTests", dependencies: ["SettingsBridge"]),
         .testTarget(name: "CallRecorderTests", dependencies: ["CallRecorder", "SettingsBridge", "ProcessingLock", "SpeakerDebugStorage", "callrec-mcp"]),

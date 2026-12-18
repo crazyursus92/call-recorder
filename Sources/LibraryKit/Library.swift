@@ -1,4 +1,5 @@
 import Foundation
+import MeetingSearch
 
 /// Папки записей так же, как в основном приложении (см. CONTRACT.md «Каталоги на диске»).
 public struct LibraryFolders: Equatable, Sendable {
@@ -108,8 +109,8 @@ public enum MeetingFiltering {
 }
 
 public enum SearchText {
-    public static func fold(_ s: String) -> String { s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "ru_RU")) }
-    public static func terms(_ q: String) -> [String] { fold(q).split(whereSeparator: \.isWhitespace).map(String.init) }
+    public static func fold(_ s: String) -> String { SearchFold.fold(s) }
+    public static func terms(_ q: String) -> [String] { SearchFold.terms(q) }
 }
 
 /// Текст расшифровок для поиска: читается в фоне, кешируется по (размер, время изменения).
@@ -133,11 +134,15 @@ public final class TranscriptTextIndex: @unchecked Sendable {
         for m in meetings where m.hasTranscript {
             if cancelled() { break }
             let url = m.directory.appendingPathComponent("transcript.json")
-            guard let stamp = Self.stamp(url) else { continue }
+            guard let transcriptStamp = Self.stamp(url) else { continue }
+            // Итоги разбора тоже ищутся: их изменение обновляет запись индекса.
+            let analysis = m.directory.appendingPathComponent(AnalysisTexts.fileName)
+            let stamp = transcriptStamp + "|" + (Self.stamp(analysis) ?? "")
             lock.lock(); let cached = entries[m.id]?.stamp == stamp; lock.unlock()
             if cached { continue }
             let loaded = try? TranscriptLoader.load(url)
-            let text = loaded.map { SearchText.fold($0.segments.map(\.text).joined(separator: "\n")) } ?? ""
+            let summaries = AnalysisTexts.load(m.directory).map(\.text)
+            let text = SearchText.fold(((loaded?.segments.map(\.text) ?? []) + summaries).joined(separator: "\n"))
             lock.lock(); entries[m.id] = Entry(stamp: stamp, text: text, participants: loaded.map(TranscriptParticipants.names) ?? []); lock.unlock()
             read += 1
         }

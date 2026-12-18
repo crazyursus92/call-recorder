@@ -1,4 +1,5 @@
 import Foundation
+import MeetingSearch
 
 struct APIRouter: Sendable {
     let port: UInt16
@@ -36,6 +37,15 @@ struct APIRouter: Sendable {
             guard isDecimal(rawLimit), let limit = Int(rawLimit), (1...100).contains(limit),
                   before.map(RecordingCatalog.validID) ?? true else { throw HTTPError.badRequest }
             return try await .json(catalog().page(limit: limit, before: before, query: request.query["query"]))
+        case ["v1", "search"]:
+            guard request.method == "GET" else { return methodNotAllowed("GET") }
+            let text = (request.query["query"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let rawLimit = request.query["limit"] ?? "10"
+            let since = request.query["since"].map(RecordingCatalog.day)
+            let until = request.query["until"].map(RecordingCatalog.day)
+            guard !text.isEmpty, text.count <= 200, isDecimal(rawLimit), let limit = Int(rawLimit), (1...50).contains(limit),
+                  since != .some(nil), until != .some(nil) else { throw HTTPError.badRequest }
+            return try await .json(catalog().search(query: text, since: since ?? nil, until: until ?? nil, limit: limit))
         default:
             break
         }
@@ -59,6 +69,9 @@ struct APIRouter: Sendable {
 
         let name: String
         switch path.count {
+        case 4 where path[3] == "analysis":
+            guard request.method == "GET" else { return methodNotAllowed("GET") }
+            return try await .json(AnalysisPage(results: catalog().analysis(id)))
         case 4 where path[3] == "transcript":
             guard request.method == "GET" else { return methodNotAllowed("GET") }
             let format = request.query["format"] ?? "json"
@@ -158,4 +171,9 @@ struct APIRouter: Sendable {
             status = Status(value: result.status)
         }
     }
+}
+
+/// Итоги разбора встречи: шаблон (`summary`, `decisions`, …), текст и время.
+struct AnalysisPage: Encodable {
+    let results: [AnalysisTexts.Result]
 }

@@ -86,6 +86,7 @@ struct SystemActions {
         return panel.runModal() == .OK ? panel.url : nil
     }
     var reveal: (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
+    var openFile: (URL) -> Void = { NSWorkspace.shared.open($0) }
 
     func copy(_ text: String) {
         let board = pasteboard()

@@ -152,6 +152,9 @@ struct MeetingDetailView: View {
                 Button { model.exportMarkdown() } label: { Label("Экспорт в Markdown…", systemImage: "square.and.arrow.up") }
                     .disabled(!hasTranscript)
                 Button { startRename() } label: { Label("Переименовать…", systemImage: "pencil") }
+                if model.screenVideo != nil {
+                    Button { model.openScreenVideo() } label: { Label("Открыть запись экрана", systemImage: "display") }
+                }
                 Divider()
                 Button { model.revealInFinder() } label: { Label("Показать в Finder", systemImage: "folder") }
             } label: { Label("Ещё", systemImage: "ellipsis") }

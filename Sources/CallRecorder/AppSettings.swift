@@ -8,6 +8,8 @@ enum Keys {
     static let autoRecord = "autoRecord"
     static let splitOnTitleChange = "splitOnTitleChange"
     static let speakerDetection = "speakerDetection"
+    /// Записывать экран вместе со звуком (screen.mov в папке записи).
+    static let recordScreen = "recordScreen"
     static let speakerDebugImages = "speakerDebugImages"
     static let speakerDebugRetentionHours = "speakerDebugRetentionHours"
     static let speakerOwnNames = "speakerOwnNames"
@@ -134,6 +136,7 @@ enum AppSettings {
             Keys.autoRecord: false,
             Keys.splitOnTitleChange: true,
             Keys.speakerDetection: true,
+            Keys.recordScreen: false,
             Keys.speakerDebugImages: false,
             Keys.speakerDebugRetentionHours: 48.0,
             Keys.speakerOwnNames: "",

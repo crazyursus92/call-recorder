@@ -26,6 +26,10 @@ struct RecorderDeps {
     var screenCaptureGranted: () -> Bool = { SpeakerPermission.granted }
     var permissionState: (CapturePermission) -> PermissionState = { AudioPermissions.state($0) }
     var requestPermission: (CapturePermission) -> Void = { p in Task { _ = await AudioPermissions.request(p) } }
+    var makeScreen: (URL) -> ScreenRecordingPort? = { dir in
+        if #available(macOS 14.2, *) { return ScreenRecorder(directory: dir) } else { return nil }
+    }
+    var requestScreenAccess: () -> Void = { _ = CGRequestScreenCaptureAccess() }
     var launchSpeaker: (SpeakerLaunch) throws -> SpeakerTrackerPort = { try SpeakerTrackerProcess($0) }
     var speakerEvent: (SpeakerStartEvent) -> Void = SpeakerStartEvent.log
     var now: () -> Date = Date.init
@@ -49,6 +53,8 @@ final class RecorderController {
         let capture: CapturePort
         var source: MicClient? = nil
         var split: RecordingSplit? = nil
+        /// Запись экрана, если включена в настройках и macOS её разрешила.
+        var screen: ScreenRecordingPort? = nil
         var info: SessionInfo { SessionInfo(app: appBundleID ?? "manual", appName: appName, windowTitle: windowTitle, split: split) }
     }
 
@@ -447,7 +453,7 @@ final class RecorderController {
             detector.reset()
             post(); return
         }
-        lastError = nil
+        lastError = screenIssue
         missingPermission = nil
         phase = .recording
         titleState = MeetingTitleState(title: session?.windowTitle)
@@ -480,7 +486,37 @@ final class RecorderController {
             throw error
         }
         return ActiveSession(id: id, directory: dir, startedAt: deps.now(), appName: appName,
-            appBundleID: source?.appBundleID, windowTitle: title, manual: manual, capture: capture, source: source, split: split)
+            appBundleID: source?.appBundleID, windowTitle: title, manual: manual, capture: capture, source: source, split: split,
+            screen: startScreen(in: dir, recordingID: id))
+    }
+
+    /// Почему экран не пишется в текущей записи (звук при этом пишется).
+    private(set) var screenIssue: String?
+    static let screenPermissionText = "Экран не записывается: разрешите CallRecorder «Запись экрана» в Системных настройках → Конфиденциальность и безопасность и перезапустите приложение. Звук записывается."
+
+    private func startScreen(in dir: URL, recordingID: String) -> ScreenRecordingPort? {
+        screenIssue = nil
+        guard applied.recordScreen else { return nil }
+        guard deps.screenCaptureGranted() else {
+            screenIssue = Self.screenPermissionText
+            log.error("screen recording skipped: no permission")
+            deps.requestScreenAccess()
+            return nil
+        }
+        guard let screen = deps.makeScreen(dir) else { return nil }
+        let exec = deps.exec
+        screen.onFailure = { [weak self] message in
+            exec.main {
+                MainActor.assumeIsolated {
+                    guard let self, self.session?.id == recordingID else { return }
+                    self.screenIssue = message + " Звук записывается."
+                    self.lastError = self.screenIssue
+                    self.post()
+                }
+            }
+        }
+        screen.start()
+        return screen
     }
 
     func splitManually() {
@@ -504,7 +540,7 @@ final class RecorderController {
             post(); return false
         }
         old.split = RecordingSplit(reason: reason, previousID: old.split?.previousID, nextID: next.id)
-        lastError = nil
+        lastError = screenIssue
         do { try JSONFile.write(old.info, to: old.directory.appendingPathComponent("session.json")) }
         catch { lastError = "Не удалось записать связь частей: \(error.localizedDescription)" } // повторим при сохранении
         let tracker = speakerTracker
@@ -608,6 +644,7 @@ final class RecorderController {
             var failure: String?
             var saved: SavedRecording?
             let stopped = Result { try s.capture.stop() }
+            s.screen?.stopAndWait(timeout: 10)
             tracker?.waitUntilStopped()
             do {
                 let result = try stopped.get()

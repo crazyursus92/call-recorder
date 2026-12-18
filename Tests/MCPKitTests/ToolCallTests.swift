@@ -152,6 +152,37 @@ final class ToolCallTests: XCTestCase {
         XCTAssertTrue(MCPStubProtocol.requests.isEmpty, "до сети дело не доходит")
     }
 
+    func testSearchMeetingsForwardsParams() async {
+        let body: [String: Any] = ["results": [], "truncated": false]
+        stubJSON(body)
+        let result = await call("search_meetings", ["query": "Ozon поставка", "since": "2026-11-18", "until": "2026-12-18", "limit": 5])
+        assertSuccess(result, matches: body)
+        let url = MCPStubProtocol.requests[0].url!
+        XCTAssertEqual(url.path, "/v1/search")
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        XCTAssertEqual(items.first(where: { $0.name == "query" })?.value, "Ozon поставка")
+        XCTAssertEqual(items.first(where: { $0.name == "since" })?.value, "2026-11-18")
+        XCTAssertEqual(items.first(where: { $0.name == "until" })?.value, "2026-12-18")
+        XCTAssertEqual(items.first(where: { $0.name == "limit" })?.value, "5")
+    }
+
+    func testSearchMeetingsInvalidParams() async {
+        let cases: [[String: Any]] = [[:], ["query": ""], ["query": "  "], ["query": 5], ["query": "x", "limit": 51],
+                                      ["query": "x", "since": "18.12.2026"], ["query": "x", "until": 20261218],
+                                      ["query": String(repeating: "я", count: 201)]]
+        for args in cases { await expectInvalidParams("search_meetings", args) }
+        XCTAssertTrue(MCPStubProtocol.requests.isEmpty, "до сети дело не доходит")
+    }
+
+    func testGetAnalysis() async {
+        stubJSON(["results": [["template": "summary", "text": "Итог", "created_at": "2026-12-18T10:00:00Z"]]])
+        let result = await call("get_analysis", ["id": testID])
+        assertSuccess(result, matches: ["id": testID,
+                                        "results": [["template": "summary", "text": "Итог", "created_at": "2026-12-18T10:00:00Z"]]])
+        XCTAssertEqual(MCPStubProtocol.requests[0].url?.path, "/v1/recordings/\(testID)/analysis")
+        await expectInvalidParams("get_analysis", ["id": "../etc"])
+    }
+
     func testGetRecording() async {
         let recording: [String: Any] = ["id": testID, "title": "Созвон", "app_name": "Zoom",
                                         "duration_sec": 60, "files": [], "has_transcript": false, "uploaded": false]

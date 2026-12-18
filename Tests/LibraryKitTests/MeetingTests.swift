@@ -156,4 +156,17 @@ final class MeetingTests: XCTestCase {
         XCTAssertEqual(ids("давайте", app: "ru.yandex.desktop.telemost"), [])
         XCTAssertEqual(MeetingFiltering.apps([a, b]).map(\.name), ["Zoom", "Телемост"])
     }
+
+    func testSearchFindsAnalysisResultsAndRefreshesWhenTheyChange() throws {
+        let dir = Fixtures.recording(in: root, id: "20261216-120000-cccc", title: "Планёрка", processing: Fixtures.allDone, transcript: Fixtures.transcript)
+        let meeting = load(dir)
+        let index = TranscriptTextIndex()
+        index.update([meeting])
+        XCTAssertTrue(index.matches(query: "ozon").isEmpty)
+        let analysis = #"{"schema":1,"results":[{"template":"decisions","service":"x","created_at":"2026-12-16T12:00:00Z","transcript_sha256":"a","text":"С Ozon решили перенести поставку."}]}"#
+        try Data(analysis.utf8).write(to: dir.appendingPathComponent("analysis.json"))
+        XCTAssertEqual(index.update([meeting]), 1, "итоги изменились — запись перечитана")
+        XCTAssertEqual(index.matches(query: "OZON поставку"), [meeting.id])
+        XCTAssertEqual(index.matches(query: "начнём ozon"), [meeting.id], "слова из расшифровки и итогов вместе")
+    }
 }

@@ -161,6 +161,51 @@ final class APIKitTests: XCTestCase {
         XCTAssertEqual(unfinished.status, 404)
     }
 
+    func testSearchAcrossTitlesSummariesAndTranscripts() async throws {
+        let root = try makeRoot()
+        let ozon = "20261210-100000-oz01", other = "20261201-100000-ot01", current = "20261218-100000-now0"
+        let early = "20261101-100000-ea01"
+        let a = try makeRecording(root, id: ozon, title: "Планёрка")
+        try Data("**Анна** [00:01]: По Ozon ждём склад.\n".utf8).write(to: a.appendingPathComponent("transcript.md"))
+        try Data(#"{"schema":1,"results":[{"template":"decisions","service":"x","created_at":"2026-12-10T10:00:00Z","transcript_sha256":"a","text":"- С Ozon решили перенести поставку на январь."}]}"#.utf8)
+            .write(to: a.appendingPathComponent("analysis.json"))
+        _ = try makeRecording(root, id: other, title: "Созвон с Ozon")
+        let e = try makeRecording(root, id: early, title: "Старое")
+        try Data("Ozon поставка".utf8).write(to: e.appendingPathComponent("transcript.md"))
+        let c = try makeRecording(root, id: current, title: "Ozon сейчас")
+        try Data("Ozon".utf8).write(to: c.appendingPathComponent("transcript.md"))
+        let router = APIRouter(port: 8799, token: testToken, control: FakeRecorder(folders: [root], current: current))
+
+        let all = try await request(router, "/v1/search?query=ozon").object()
+        let hits = try XCTUnwrap(all["results"] as? [[String: Any]])
+        XCTAssertEqual(hits.compactMap { ($0["recording"] as? [String: Any])?["id"] as? String }, [ozon, other, early])
+        let snippets = try XCTUnwrap(hits.first?["snippets"] as? [[String: Any]])
+        XCTAssertEqual(snippets.compactMap { $0["source"] as? String }, ["summary", "transcript"])
+        XCTAssertEqual(all["truncated"] as? Bool, false)
+
+        let query = try XCTUnwrap("ОЗОН поставку".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed))
+        let none = try await request(router, "/v1/search?query=\(query)").object()
+        XCTAssertEqual((none["results"] as? [Any])?.count, 0)
+
+        let month = try await request(router, "/v1/search?query=ozon&since=2026-12-01&until=2026-12-09&limit=1").object()
+        XCTAssertEqual((month["results"] as? [[String: Any]])?.compactMap { ($0["recording"] as? [String: Any])?["id"] as? String }, [other])
+        let limited = try await request(router, "/v1/search?query=ozon&limit=1").object()
+        XCTAssertEqual(limited["truncated"] as? Bool, true)
+
+        for bad in ["/v1/search", "/v1/search?query=", "/v1/search?query=x&limit=0", "/v1/search?query=x&since=18.12.2026"] {
+            let response = try await request(router, bad)
+            XCTAssertEqual(response.status, 400, bad)
+        }
+
+        let analysis = try await request(router, "/v1/recordings/\(ozon)/analysis").object()
+        let results = try XCTUnwrap(analysis["results"] as? [[String: Any]])
+        XCTAssertEqual(results.first?["template"] as? String, "decisions")
+        let empty = try await request(router, "/v1/recordings/\(other)/analysis").object()
+        XCTAssertEqual((empty["results"] as? [Any])?.count, 0)
+        let active = try await request(router, "/v1/recordings/\(current)/analysis")
+        XCTAssertEqual(active.status, 409)
+    }
+
     func testLargeCatalogPagination() throws {
         let root = try makeRoot()
         for index in 0..<3_000 {

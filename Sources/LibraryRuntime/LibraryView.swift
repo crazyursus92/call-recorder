@@ -38,7 +38,7 @@ struct LibraryRootView: View {
             .navigationSubtitle(subtitle)
         }
         .searchable(text: query, placement: .toolbar,
-                    prompt: model.section == .people ? "Имя или псевдоним" : "Название и текст")
+                    prompt: model.section == .people ? "Имя или псевдоним" : "Название, итоги и текст")
         .modifier(SearchFocus(token: model.searchFocusToken))
         .frame(minWidth: 820, minHeight: 520)
         .overlay { ModalHost(library: model) }

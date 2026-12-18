@@ -123,6 +123,7 @@ final class SettingsBridgeHost {
         .acOnly: ProcessingPreferences.acOnly, .avoidRecording: ProcessingPreferences.avoidRecording,
         .api: Keys.apiEnabled, .urlCommands: Keys.urlCommands, .publicStatus: Keys.publicStatus,
         .updateAuto: Keys.updateAuto, .upload: Keys.s3Upload, .autoAnalysis: Keys.autoAnalysis,
+        .recordScreen: Keys.recordScreen,
     ]
 
     /// Сервисы разбора, первый — по умолчанию (значения AnalysisService).

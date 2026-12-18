@@ -143,10 +143,11 @@ final class MCPKitTests: XCTestCase {
         let reply = await sendLine(server, rpcLine("tools/list"))
         let result = reply["result"] as? [String: Any]
         let tools = result?["tools"] as? [[String: Any]]
-        XCTAssertEqual(tools?.count, 8)
+        XCTAssertEqual(tools?.count, 10)
         let names = Set(tools?.compactMap { $0["name"] as? String } ?? [])
         XCTAssertEqual(names, ["recording_status", "start_recording", "stop_recording", "split_recording",
-                               "list_recordings", "get_recording", "get_transcript", "save_recording_file"])
+                               "list_recordings", "get_recording", "get_transcript", "save_recording_file",
+                               "search_meetings", "get_analysis"])
         for tool in tools ?? [] {
             let schema = tool["inputSchema"] as? [String: Any]
             XCTAssertEqual(schema?["type"] as? String, "object")

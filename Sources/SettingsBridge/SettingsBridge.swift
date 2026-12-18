@@ -6,7 +6,7 @@ public typealias SettingsCall = @convention(c) (UnsafePointer<CChar>, SettingsEv
 
 public enum SettingsToggle: String, Codable, Hashable, CaseIterable {
     case split, badge, launch, autoRecord, speakers, speakerDebug, acOnly, avoidRecording
-    case api, urlCommands, publicStatus, updateAuto, upload, autoAnalysis
+    case api, urlCommands, publicStatus, updateAuto, upload, autoAnalysis, recordScreen
 }
 
 public enum SettingsPermission: String, Codable, CaseIterable {
