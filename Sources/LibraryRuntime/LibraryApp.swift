@@ -115,7 +115,10 @@ final class LibraryApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         else if let path = launch.snapshot { scheduleSnapshot(path) }
     }
 
-    func applicationDidBecomeActive(_ notification: Notification) { model?.foldersMayHaveChanged() }
+    func applicationDidBecomeActive(_ notification: Notification) {
+        model?.foldersMayHaveChanged()
+        model?.recorder.refresh()
+    }
     func applicationWillTerminate(_ notification: Notification) { model?.recorder.disconnect(); model?.stop() }
     func windowShouldClose(_ sender: NSWindow) -> Bool { confirmInterruptingDownload() }
     func windowWillClose(_ notification: Notification) { NSApp.terminate(nil) }
@@ -319,6 +322,12 @@ final class LibraryApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
                                            source: "Zoom", startedAt: Date().addingTimeInterval(-754),
                                            error: state == "error" ? "Не удалось начать запись: нет доступа к микрофону." : nil,
                                            upload: "Загрузка: очередь пуста", iconHidden: state == "hidden"))
+                // recorder:permission — нет разрешения на системный звук; recorder:granted — выдано, нужен перезапуск.
+                if state == "permission" || state == "granted", var s = model.recorder.status {
+                    s.error = "Запись не началась: нужно разрешение «Запись экрана и системного звука»."
+                    s.permission = "systemAudio"; s.permissionNeedsRestart = state == "granted"; s.supportsRestart = true
+                    model.recorder.apply(s)
+                }
             case "filter": if parts.count > 1 { model.personFilter = model.filterablePeople.first { $0.name == parts[1] }?.id }
             default: break
             }

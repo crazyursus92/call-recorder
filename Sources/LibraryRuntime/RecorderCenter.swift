@@ -1,4 +1,5 @@
 import AppKit
+import SettingsBridge
 import SwiftUI
 
 /// Управление записью из библиотеки: состояние приходит от основного процесса (`control.status`),
@@ -16,6 +17,10 @@ final class RecorderCenter: ObservableObject {
         var canRetry: Bool
         var supportsSplit: Bool
         var iconHidden: Bool
+        /// Запись упёрлась в разрешение macOS: `microphone` или `systemAudio`.
+        var permission: String? = nil
+        var permissionNeedsRestart = false
+        var supportsRestart = false
 
         init(phase: Phase, autoRecord: Bool, source: String? = nil, startedAt: Date? = nil, error: String? = nil,
              upload: String = "", canRetry: Bool = false, supportsSplit: Bool = true, iconHidden: Bool = false) {
@@ -31,6 +36,26 @@ final class RecorderCenter: ObservableObject {
                       error: d["error"] as? String, upload: d["upload"] as? String ?? "",
                       canRetry: d["canRetry"] as? Bool ?? false, supportsSplit: d["supportsSplit"] as? Bool ?? false,
                       iconHidden: d["iconHidden"] as? Bool ?? false)
+            permission = d["permission"] as? String
+            permissionNeedsRestart = d["permissionNeedsRestart"] as? Bool ?? false
+            supportsRestart = d["supportsRestart"] as? Bool ?? false
+        }
+
+        var canRestart: Bool { phase == .idle && supportsRestart }
+        /// Название разрешения, как в Системных настройках, и ссылка на его раздел.
+        var permissionTitle: String? {
+            switch permission {
+            case "microphone": return "Микрофон"
+            case "systemAudio": return "Запись экрана и системного звука"
+            default: return nil
+            }
+        }
+        var permissionSettingsURL: URL? {
+            switch permission {
+            case "microphone": return URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
+            case "systemAudio": return URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture")
+            default: return nil
+            }
         }
 
         var isRecording: Bool { phase == .recording }
@@ -57,6 +82,9 @@ final class RecorderCenter: ObservableObject {
     /// Команда отправлена, ответа ещё нет: кнопку не нажать дважды.
     @Published private(set) var pending = false
     @Published var hintDismissed = false
+    /// Команда ушла, а ответа за `ControlChannel.replyTimeout` нет: показываем это, а не молчим.
+    @Published private(set) var noReply = false
+    private var replyCheck: DispatchWorkItem?
     private var observer: NSObjectProtocol?
     private let token: String
 
@@ -67,7 +95,10 @@ final class RecorderCenter: ObservableObject {
 
     func connect() {
         guard !token.isEmpty, observer == nil else { return }
+        let token = token
         observer = DistributedNotificationCenter.default().addObserver(forName: Self.statusName, object: nil, queue: .main) { [weak self] n in
+            // Только своё приложение: у второй запущенной копии CallRecorder другой токен.
+            guard ControlChannel.isOurs(n.userInfo, token: token) else { return }
             let s = Status(dictionary: n.userInfo)
             MainActor.assumeIsolated { if let s { self?.apply(s) } }
         }
@@ -82,12 +113,31 @@ final class RecorderCenter: ObservableObject {
     func apply(_ s: Status) {
         status = s
         pending = false
+        noReply = false
+        replyCheck?.cancel()
     }
 
-    func toggle() { pending = true; send("toggleRecording") }
-    func split() { pending = true; send("splitRecording") }
+    func toggle() { pending = true; send("toggleRecording"); expectReply() }
+    func split() { pending = true; send("splitRecording"); expectReply() }
+
+    /// Основной процесс отвечает состоянием на каждую команду. Нет ответа — кнопка снова доступна, а над списком объяснение.
+    private func expectReply() {
+        replyCheck?.cancel()
+        let check = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.pending else { return }
+                self.pending = false
+                self.noReply = true
+            }
+        }
+        replyCheck = check
+        DispatchQueue.main.asyncAfter(deadline: .now() + ControlChannel.replyTimeout, execute: check)
+    }
     func setAutoRecord(_ on: Bool) { send("setAutoRecord", value: on) }
     func retry() { send("retryUpload") }
+    func restart() { send("restart") }
+    /// Окно снова активно (например, вернулись из Системных настроек): разрешение могло измениться.
+    func refresh() { send("requestStatus") }
     func openSettings() { send("openSettings") }
     func openFolder() { send("openFolder") }
 
@@ -156,8 +206,13 @@ struct RecorderBanner: View {
 
     var body: some View {
         if let s = recorder.status {
-            if let error = s.error {
+            if let title = s.permissionTitle {
+                permissionBar(s, title: title)
+            } else if let error = s.error {
                 bar("exclamationmark.triangle.fill", .red, error) { EmptyView() }
+            } else if recorder.noReply {
+                bar("exclamationmark.triangle.fill", .red,
+                    "CallRecorder не ответил на нажатие. Закройте Библиотеку и откройте снова (⌃⌥⌘M). Если не поможет, перезапустите приложение из строки меню.") { EmptyView() }
             } else if s.iconHidden, !recorder.hintDismissed {
                 bar("menubar.rectangle", .orange,
                     "Значок CallRecorder не поместился в строку меню. Записью можно управлять здесь, кнопкой «Записать» вверху, или ⌃⌥⌘R. Чтобы вернуть значок, ⌘-перетащите лишние значки из строки меню.") {
@@ -166,6 +221,31 @@ struct RecorderBanner: View {
                 }
             }
         }
+    }
+
+    /// Запись упёрлась в разрешение: что нужно, где включить и перезапуск, после которого macOS его применит.
+    private func permissionBar(_ s: RecorderCenter.Status, title: String) -> some View {
+        let text = s.permissionNeedsRestart
+            ? "Разрешение «\(title)» выдано. macOS применит его после перезапуска CallRecorder."
+            : "Для записи нужно разрешение «\(title)». Включите в нём CallRecorder, затем перезапустите приложение."
+        return HStack(spacing: 12) {
+            Image(systemName: "lock.shield").font(.title2).foregroundStyle(.orange).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(text).lineLimit(4)
+                HStack(spacing: 8) {
+                    if !s.permissionNeedsRestart, let url = s.permissionSettingsURL {
+                        Button("Открыть Системные настройки") { NSWorkspace.shared.open(url) }
+                    }
+                    Button("Перезапустить CallRecorder") { recorder.restart() }
+                        .disabled(!s.canRestart)
+                        .help(s.canRestart ? "CallRecorder закроется и откроется снова вместе с Библиотекой" : "Сейчас идёт запись или сохранение")
+                }
+            }
+            Spacer(minLength: 8)
+        }
+        .cardStyle()
+        .padding(.horizontal, 16).padding(.top, 12)
+        .accessibilityElement(children: .contain)
     }
 
     private func bar<Actions: View>(_ symbol: String, _ color: Color, _ text: String,

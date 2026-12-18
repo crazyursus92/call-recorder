@@ -61,11 +61,11 @@ public final class CallCapture {
                 throw CaptureError.invalid("Требуется 48 кГц и допустимый битрейт AAC")
             }
             guard AudioPermissions.microphone() == .granted else {
-                throw CaptureError.permission("Разрешите микрофон для приложения/терминала в Системных настройках → Конфиденциальность и безопасность → Микрофон")
+                throw CaptureError.missing(.microphone)
             }
             let audioPermission = AudioPermissions.systemAudio()
             guard audioPermission != .denied, audioPermission != .notDetermined else {
-                throw CaptureError.permission("Разрешите запись системного звука в Системных настройках → Конфиденциальность и безопасность → Запись экрана и системного звука")
+                throw CaptureError.missing(.systemAudio)
             }
             let fm = FileManager.default
             try fm.createDirectory(at: directory, withIntermediateDirectories: true)

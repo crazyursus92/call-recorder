@@ -1,4 +1,5 @@
 import AppKit
+import CaptureKit
 import XCTest
 @testable import CallRecorder
 
@@ -58,5 +59,80 @@ final class RestartPermissionTests: XCTestCase {
                      [AppRelaunch.argument, "-4"], [AppRelaunch.argument, "nan"], [AppRelaunch.argument, "2", "extra"]] {
             XCTAssertNil(AppRelaunch.parentPID(args))
         }
+    }
+}
+
+/// Кнопка «Записать» без разрешения macOS: окно говорит, какое разрешение нужно и что после него нужен перезапуск.
+@MainActor
+final class RecordPermissionTests: XCTestCase {
+    func testMissingMicrophoneIsNamedAndAskedOnce() throws {
+        let h = try Harness(); h.boot()
+        h.permissions[.microphone] = .notDetermined
+        h.nextStartError = CaptureError.missing(.microphone)
+        h.controller.startManually()
+        XCTAssertEqual(h.controller.phase, .idle)
+        XCTAssertEqual(h.controller.missingPermission, .microphone)
+        XCTAssertEqual(h.permissionRequests, [.microphone], "решения ещё не было — macOS должна спросить сама")
+        XCTAssertTrue(h.controller.lastError?.contains("Микрофон") == true)
+        XCTAssertFalse(h.controller.permissionNeedsRestart)
+
+        let status = ControlStatus.make(from: h.controller, autoRecord: false, hotkeys: true)
+        XCTAssertEqual(status.permission, "microphone")
+        XCTAssertFalse(status.permissionNeedsRestart)
+    }
+
+    func testDeniedSystemAudioDoesNotPromptAgain() throws {
+        let h = try Harness(); h.boot()
+        h.permissions[.systemAudio] = .denied
+        h.nextStartError = CaptureError.missing(.systemAudio)
+        h.controller.startManually()
+        XCTAssertEqual(h.controller.missingPermission, .systemAudio)
+        XCTAssertTrue(h.permissionRequests.isEmpty, "отказ меняется только в Системных настройках")
+    }
+
+    func testGrantedAfterFailureAsksForRestartAndSuccessClearsIt() throws {
+        let h = try Harness(); h.boot()
+        h.permissions[.systemAudio] = .denied
+        h.nextStartError = CaptureError.missing(.systemAudio)
+        h.controller.startManually()
+        h.permissions[.systemAudio] = .granted   // выдали в Системных настройках, процесс тот же
+        XCTAssertTrue(h.controller.permissionNeedsRestart)
+        XCTAssertTrue(ControlStatus.make(from: h.controller, autoRecord: false, hotkeys: true).permissionNeedsRestart)
+
+        h.controller.startManually()
+        XCTAssertTrue(h.controller.isRecording)
+        XCTAssertNil(h.controller.missingPermission)
+        XCTAssertFalse(h.controller.permissionNeedsRestart)
+        h.controller.stopManually(); h.exec.drain()
+    }
+
+    func testOtherStartErrorsAreNotPermissionProblems() throws {
+        let h = try Harness(); h.boot()
+        h.failNextStart = true
+        h.controller.startManually()
+        XCTAssertNil(h.controller.missingPermission)
+        XCTAssertNil(ControlStatus.make(from: h.controller, autoRecord: false, hotkeys: true).permission)
+    }
+
+    func testStatusCarriesPermissionAndIgnoresUnknownNames() throws {
+        var s = ControlStatus(phase: .idle, autoRecord: true)
+        s.permission = "systemAudio"; s.permissionNeedsRestart = true
+        XCTAssertEqual(ControlStatus(dictionary: s.dictionary()), s)
+        let odd = try XCTUnwrap(ControlStatus(dictionary: ["phase": "idle", "permission": "camera"]))
+        XCTAssertNil(odd.permission)
+        XCTAssertFalse(odd.permissionNeedsRestart)
+    }
+
+    func testRelaunchCanReopenLibrary() {
+        let args = [AppRelaunch.argument, "123", AppRelaunch.openLibrary]
+        XCTAssertEqual(AppRelaunch.parentPID(args), 123)
+        XCTAssertTrue(AppRelaunch.reopensLibrary(args))
+        XCTAssertFalse(AppRelaunch.reopensLibrary([AppRelaunch.argument, "123"]))
+        XCTAssertNil(AppRelaunch.parentPID([AppRelaunch.argument, "123", "--other"]))
+    }
+
+    func testPermissionLinksPointToTheirSettingsPanes() {
+        XCTAssertTrue(CapturePermission.microphone.settingsURL.absoluteString.hasSuffix("Privacy_Microphone"))
+        XCTAssertTrue(CapturePermission.systemAudio.settingsURL.absoluteString.hasSuffix("Privacy_AudioCapture"))
     }
 }

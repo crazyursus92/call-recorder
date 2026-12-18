@@ -1,8 +1,11 @@
 import AppKit
+import os
+import SettingsBridge
 import UploadKit
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, ControlActions {
+    nonisolated static let controlLog = Logger(subsystem: "org.aozhiganov.callrecorder", category: "control")
     private var controller: RecorderController!
     private var statusMenu: StatusMenu?
     private var configProvider: ConfigProvider?
@@ -105,6 +108,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControlActions {
         publisher.start()
         publicStatus = publisher
         if !AppSettings.defaults.bool(forKey: Keys.onboardingDone) { launcher.open(WindowProcess.onboardingArg) }
+        // Перезапуск нажали в Библиотеке (например, чтобы macOS применила разрешение): открыть её снова.
+        else if diagnostics == nil, CommandLine.arguments.contains(AppRelaunch.openLibrary) { showLibrary() }
 
         hotKeys.onAction = { [weak self] action in
             switch action {
@@ -124,7 +129,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControlActions {
             DistributedNotificationCenter.default().addObserver(forName: .controlCommand, object: nil,
                                                                 queue: .main) { [weak self] n in
                 let msg = ControlMessage.parse(n.userInfo, expectedToken: token)
+                let raw = n.userInfo?["cmd"] as? String ?? "?"
                 MainActor.assumeIsolated {
+                    // В журнал: дошло ли нажатие из окна (log show --predicate 'subsystem == "org.aozhiganov.callrecorder"').
+                    if msg == nil { AppDelegate.controlLog.notice("control command rejected: \(raw, privacy: .public)") }
+                    else if raw != ControlCommand.requestStatus.rawValue { AppDelegate.controlLog.notice("control command: \(raw, privacy: .public)") }
                     guard let self, let msg else { return }
                     ControlRouter.route(msg, to: self)
                 }
@@ -305,7 +314,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControlActions {
     func retryUpload() { controller.retryUpload() }
     func restart() {
         guard diagnostics == nil else { return }
-        controller.restartIfIdle(launch: { relaunchHelper = try AppRelaunch.launch() }, terminate: { NSApp.terminate(nil) })
+        let reopen = launcher.isRunning(WindowProcess.libraryArg)
+        controller.restartIfIdle(launch: { relaunchHelper = try AppRelaunch.launch(reopenLibrary: reopen) }, terminate: { NSApp.terminate(nil) })
     }
     func openSettings() {
         guard diagnostics == nil else { return }
@@ -347,7 +357,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControlActions {
         var s = ControlStatus.make(from: controller, autoRecord: AppSettings.autoRecord, hotkeys: hotKeysOK)
         s.menuIconHidden = statusMenu?.isItemOnScreen == false
         DistributedNotificationCenter.default().postNotificationName(.controlStatus, object: nil,
-                                                                     userInfo: s.dictionary(), deliverImmediately: true)
+                                                                     userInfo: ControlChannel.signed(s.dictionary(), token: launcher.token),
+                                                                     deliverImmediately: true)
     }
 
     /// Изменения объединяются за 0,3 с (прогресс загрузки может приходить часто).

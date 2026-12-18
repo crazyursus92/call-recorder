@@ -9,6 +9,7 @@ import UploadKit
 final class FakeCapture: CapturePort, @unchecked Sendable {
     var onError: ((Error) -> Void)?
     var failStart = false
+    var startError: Error?
     var failStop = false
     var beforeStart: (() -> Void)?
     var beforeStop: (() -> Void)?
@@ -22,6 +23,7 @@ final class FakeCapture: CapturePort, @unchecked Sendable {
 
     func start() throws {
         startCalls += 1
+        if let startError { throw startError }
         if failStart { throw Boom() }
         beforeStart?(); startedUptime = ProcessInfo.processInfo.systemUptime
     }
@@ -121,6 +123,9 @@ final class Harness {
     var recovered: [URL] = []
     var captures: [FakeCapture] = []
     var failNextStart = false
+    var nextStartError: Error?
+    var permissions: [CapturePermission: PermissionState] = [:]
+    var permissionRequests: [CapturePermission] = []
     var sounds = 0, holds = 0, releases = 0
     var micClients: [MicClient] = []
     var screenAllowed = false
@@ -143,7 +148,9 @@ final class Harness {
             makeCapture: { [unowned self] dir in
                 let c = FakeCapture(dir: dir)
                 c.failStart = failNextStart
+                c.startError = nextStartError
                 failNextStart = false
+                nextStartError = nil
                 captures.append(c)
                 return c
             },
@@ -161,6 +168,8 @@ final class Harness {
             holdSleep: { [unowned self] in holds += 1 },
             releaseSleep: { [unowned self] in releases += 1 },
             screenCaptureGranted: { [unowned self] in screenAllowed },
+            permissionState: { [unowned self] in permissions[$0] ?? .granted },
+            requestPermission: { [unowned self] in permissionRequests.append($0) },
             launchSpeaker: { [unowned self] launch in
                 if failSpeakerLaunch { throw FakeCapture.Boom() }
                 speakerLaunches.append(launch); let tracker = FakeSpeakerTracker(); trackers.append(tracker); return tracker

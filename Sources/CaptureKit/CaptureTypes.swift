@@ -28,16 +28,31 @@ public struct CaptureResult: Sendable, Equatable {
     }
 }
 
+/// Разрешение macOS, без которого запись не начнётся.
+public enum CapturePermission: String, Sendable, CaseIterable {
+    case microphone, systemAudio
+
+    /// Название, как в Системных настройках.
+    public var title: String { self == .microphone ? "Микрофон" : "Запись экрана и системного звука" }
+    /// Раздел Системных настроек → Конфиденциальность и безопасность.
+    public var settingsURL: URL {
+        let anchor = self == .microphone ? "Privacy_Microphone" : "Privacy_AudioCapture"
+        return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)")!
+    }
+}
+
 public enum CaptureError: Error, LocalizedError {
     case audio(String, OSStatus)
     case invalid(String)
     case permission(String)
+    case missing(CapturePermission)
 
     public var errorDescription: String? {
         switch self {
         case let .audio(operation, status): return "\(operation): Core Audio \(audioStatus(status))"
         case let .invalid(message): return message
         case let .permission(message): return message
+        case let .missing(p): return "Нет разрешения «\(p.title)» в Системных настройках → Конфиденциальность и безопасность"
         }
     }
 }

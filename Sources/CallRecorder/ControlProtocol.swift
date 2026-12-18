@@ -1,4 +1,5 @@
 import AppKit
+import CaptureKit
 import UploadKit
 
 // Протокол между основным процессом и окном «Библиотека» (управление записью в его тулбаре).
@@ -119,6 +120,10 @@ struct ControlStatus: Equatable {
     var supportsSplit: Bool
     /// Значок не поместился в строку меню: библиотека подсказывает, как его вернуть.
     var menuIconHidden = false
+    /// Запись упёрлась в это разрешение macOS (`microphone` или `systemAudio`).
+    var permission: String?
+    /// Разрешение уже выдано, но действует только после перезапуска приложения.
+    var permissionNeedsRestart = false
 
     func dictionary() -> [String: Any] {
         var d: [String: Any] = ["phase": phase.rawValue, "auto": autoRecord, "upload": upload,
@@ -130,6 +135,8 @@ struct ControlStatus: Equatable {
         d["supportsRestart"] = supportsRestart
         d["supportsSplit"] = supportsSplit
         d["iconHidden"] = menuIconHidden
+        if let permission { d["permission"] = permission }
+        d["permissionNeedsRestart"] = permissionNeedsRestart
         return d
     }
 
@@ -159,6 +166,8 @@ struct ControlStatus: Equatable {
         supportsRestart = d["supportsRestart"] as? Bool ?? false
         supportsSplit = d["supportsSplit"] as? Bool ?? false
         menuIconHidden = d["iconHidden"] as? Bool ?? false
+        permission = (d["permission"] as? String).flatMap { CapturePermission(rawValue: $0)?.rawValue }
+        permissionNeedsRestart = d["permissionNeedsRestart"] as? Bool ?? false
     }
 
     var isRecording: Bool { phase == .recording }
@@ -192,9 +201,12 @@ struct ControlStatus: Equatable {
         let (text, retry) = c.uploadDisabledReason.map { ($0, false) } ?? StatusMenu.uploadSummary(items)
         let done = items.filter { $0.state == .done }.suffix(3).map(\.recordingId)
         let source = c.session.map { $0.manual && $0.appName == "Вручную" ? "вручную" : $0.appName }
-        return ControlStatus(phase: phase, autoRecord: autoRecord, source: source, startedAt: c.session?.startedAt,
-                             error: c.displayError, upload: text, canRetry: retry, uploaded: Array(done),
-                             hotkeys: hotkeys, screenCaptureGranted: c.screenCaptureGranted)
+        var status = ControlStatus(phase: phase, autoRecord: autoRecord, source: source, startedAt: c.session?.startedAt,
+                                   error: c.displayError, upload: text, canRetry: retry, uploaded: Array(done),
+                                   hotkeys: hotkeys, screenCaptureGranted: c.screenCaptureGranted)
+        status.permission = c.missingPermission?.rawValue
+        status.permissionNeedsRestart = c.permissionNeedsRestart
+        return status
     }
 }
 

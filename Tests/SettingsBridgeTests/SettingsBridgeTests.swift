@@ -43,3 +43,14 @@ final class DockPresenceTests: XCTestCase {
         XCTAssertEqual(DockPresence.window(automated: true).policy, .accessory)
     }
 }
+
+final class ControlChannelTests: XCTestCase {
+    func testAcceptsOnlyItsOwnMainProcess() {
+        let ours = ControlChannel.signed(["phase": "idle"], token: "A")
+        XCTAssertTrue(ControlChannel.isOurs(ours, token: "A"))
+        XCTAssertFalse(ControlChannel.isOurs(ControlChannel.signed(["phase": "idle"], token: "B"), token: "A"))
+        XCTAssertFalse(ControlChannel.isOurs(["phase": "idle"], token: "A"), "состояние без токена — от чужой или старой копии")
+        XCTAssertFalse(ControlChannel.isOurs(ours, token: ""), "окно без токена не управляет записью")
+        XCTAssertFalse(ControlChannel.isOurs(nil, token: "A"))
+    }
+}

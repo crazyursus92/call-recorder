@@ -24,6 +24,8 @@ struct RecorderDeps {
     var holdSleep: () -> Void
     var releaseSleep: () -> Void
     var screenCaptureGranted: () -> Bool = { SpeakerPermission.granted }
+    var permissionState: (CapturePermission) -> PermissionState = { AudioPermissions.state($0) }
+    var requestPermission: (CapturePermission) -> Void = { p in Task { _ = await AudioPermissions.request(p) } }
     var launchSpeaker: (SpeakerLaunch) throws -> SpeakerTrackerPort = { try SpeakerTrackerProcess($0) }
     var speakerEvent: (SpeakerStartEvent) -> Void = SpeakerStartEvent.log
     var now: () -> Date = Date.init
@@ -55,6 +57,10 @@ final class RecorderController {
     private(set) var phase: Phase = .recovering
     private(set) var session: ActiveSession?
     private(set) var lastError: String?
+    /// Запуск записи упёрся в это разрешение. Сбрасывается удачным стартом.
+    private(set) var missingPermission: CapturePermission?
+    /// Разрешение уже выдано, но macOS применит его только к новому процессу: нужен перезапуск.
+    var permissionNeedsRestart: Bool { missingPermission.map { deps.permissionState($0) == .granted } ?? false }
     /// Папка записей недоступна (отключённый диск и т.п.): запись не начинается, путь молча не подменяется.
     private(set) var storageError: String?
     /// Ошибка для меню, окна управления и публичного статуса.
@@ -427,6 +433,14 @@ final class RecorderController {
         let rawTitle = source.flatMap { deps.windowTitle($0.pid) }
         do {
             session = try createSession(manual: manual, source: source, title: manual ? rawTitle : MeetingTitle.normalize(rawTitle))
+        } catch CaptureError.missing(let permission) {
+            missingPermission = permission
+            lastError = "Запись не началась: нужно разрешение «\(permission.title)»."
+            log.error("start refused: permission \(permission.rawValue, privacy: .public) state=\(self.deps.permissionState(permission).rawValue, privacy: .public)")
+            // Решения ещё не было: пусть macOS сама спросит, иначе приложения нет даже в списке настроек.
+            if deps.permissionState(permission) == .notDetermined { deps.requestPermission(permission) }
+            detector.reset()
+            post(); return
         } catch {
             lastError = "Не удалось начать запись: \(error.localizedDescription). Проверьте «Настройки… → Права»."
             log.error("start failed: \(error.localizedDescription, privacy: .public)")
@@ -434,6 +448,7 @@ final class RecorderController {
             post(); return
         }
         lastError = nil
+        missingPermission = nil
         phase = .recording
         titleState = MeetingTitleState(title: session?.windowTitle)
         updateTitleMonitoring()

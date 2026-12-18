@@ -20,6 +20,15 @@ public enum AudioPermissions {
         await AVCaptureDevice.requestAccess(for: .audio)
     }
 
+    public static func state(_ p: CapturePermission) -> PermissionState {
+        p == .microphone ? microphone() : systemAudio()
+    }
+
+    /// Системный запрос (окно macOS) — только пока решения ещё не было.
+    public static func request(_ p: CapturePermission) async -> Bool {
+        p == .microphone ? await requestMicrophone() : await requestSystemAudio()
+    }
+
     public static func systemAudio() -> PermissionState {
         guard let preflight = TCC.preflight else { return .unknown }
         switch preflight("kTCCServiceAudioCapture" as CFString, nil) {
