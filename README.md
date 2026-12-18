@@ -1,309 +1,143 @@
 # CallRecorder
 
-Menu-bar приложение для macOS 14.2+ (Apple Silicon). Записывает звонки двумя дорожками — ваш микрофон (`mic.m4a`) и
-системный звук, то есть собеседники (`system.m4a`) — и загружает их в S3-совместимое хранилище.
-Без виртуальных аудиодрайверов. Запись, загрузка и окна работают на системных фреймворках; расшифровка и разделение
-собеседников — на WhisperKit и FluidAudio (`ProcessingRuntime`), их SwiftPM скачивает при сборке.
+**A lightweight menu-bar app for macOS that records your calls, transcribes them on your Mac, and keeps a searchable library of every meeting.**
 
-## Сборка
+English · [Русский](README.ru.md)
 
-Нужны Xcode Command Line Tools (Swift 5.9+) и сертификат подписи.
+![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+![macOS 14.2+](https://img.shields.io/badge/macOS-14.2%2B-lightgrey)
+![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-required-lightgrey)
+
+![CallRecorder library](docs/images/library.png)
+
+CallRecorder sits in the menu bar and records calls from any app: Zoom, Google Meet in the browser, Telegram, Teams, Yandex Telemost and others. It records two separate tracks, your microphone and the other participants, without virtual audio drivers. After the call it can transcribe the recording, tell the speakers apart and write a summary with tasks and decisions. Transcription and speaker separation run locally on your Mac.
+
+> The app's interface is currently in Russian only. More languages are planned.
+
+## Features
+
+- **Automatic or manual recording.** Turn on auto-recording and CallRecorder starts when a chosen app takes the microphone and stops when the call ends. Zoom and Yandex Telemost are on the list by default, and you can add any app. Any call can also be recorded by hand with **⌃⌥⌘R**.
+- **Two clean tracks.** Your voice (`mic.m4a`) and system audio with the other participants (`system.m4a`) are saved separately, using Core Audio taps. A small recording pill at the edge of the screen shows the timer and a stop button.
+- **On-device transcription.** Whisper models (large-v3-turbo or large-v3, via [WhisperKit](https://github.com/argmaxinc/argmax-oss-swift)) and speaker diarization ([FluidAudio](https://github.com/FluidInference/FluidAudio), community-1) run on your Mac. Models are downloaded only when you click **Download**.
+- **Meeting library.** Search across titles, summaries and transcripts, play both tracks together, follow the speaker timeline and jump to any line of the transcript. Export to Markdown.
+- **People and voices.** Name a speaker once and CallRecorder recognises their voice in later meetings. The voice bank stays on your Mac.
+- **AI summaries, if you want them.** Get a summary, tasks and decisions from the transcript through Claude Code or Codex (your subscription), a local model in Ollama, or the Anthropic or OpenAI API with your own key. Nothing is sent unless you click **Analyze** or turn on automatic analysis.
+- **Import audio files.** Drop in a voice memo, mp3, wav or a video, and it is transcribed like a recorded call.
+- **Optional screen recording.** Save a 5 fps video of the main screen next to the audio. It stays on your Mac.
+- **Optional S3 backup.** Upload recordings to any S3-compatible storage with a write-only key.
+- **API and MCP.** A local HTTP API (off by default, `127.0.0.1` only, token required) and an MCP server, `callrec-mcp`, let Claude Code, Claude Desktop and other clients search your meetings and read summaries and transcripts.
+- **Light and fast.** The menu-bar process uses AppKit only and is built to stay under 0.5 % CPU and 30 MB of memory while idle.
+- **Signed self-updates.** Updates are checked once a day, verified with an Ed25519 signature and rolled back if the new version fails to start.
+
+## Screenshots
+
+| Meeting with transcript | People |
+|---|---|
+| ![Transcript](docs/images/transcript.png) | ![People](docs/images/people.png) |
+
+| Settings | Transcription models |
+|---|---|
+| ![Settings](docs/images/settings.png) | ![Models](docs/images/models.png) |
+
+| Menu during a call | Recording pill |
+|---|---|
+| ![Menu](docs/images/menu.png) | ![Recording pill](docs/images/pill.png) |
+
+## Privacy
+
+Recordings, transcripts, people and voices are stored on your Mac in `~/Library/Application Support/CallRecorder`. There is no telemetry. CallRecorder goes online only for:
+
+- downloading or checking transcription models on Hugging Face, when you click;
+- checking for updates once a day (can be turned off in Settings);
+- uploading to your S3 storage, if you set it up;
+- sending a transcript to the analysis service you chose, when you click **Analyze** or turn on automatic analysis. Audio is never sent.
+
+Recording laws differ between countries. Tell the other participants that you are recording. While recording, a red dot shows in the menu bar and the recording pill is on screen.
+
+## Requirements
+
+- Mac with Apple Silicon (M1 or later)
+- macOS 14.2 or later
+- About 1 GB of free space for the main transcription model
+
+## Install
+
+1. Download the latest `.zip` from [Releases](https://github.com/crazyursus92/call-recorder/releases/latest).
+2. Unzip it and move **CallRecorder.app** to **Applications**.
+3. Open it. The app is not notarized yet, so macOS may block the first launch. Open **System Settings → Privacy & Security** and click **Open Anyway**.
+
+### First launch
+
+A setup window asks for permissions. You can open it again later in **Settings → Permissions**.
+
+1. **Microphone**: required.
+2. **System audio recording**: required to record the other participants. It is under **Privacy & Security → Screen & System Audio Recording → System Audio Recording Only**.
+3. **Accessibility**: optional. It lets CallRecorder use the call window's title as the meeting name.
+4. **Screen Recording**: only if you turn on screen recording.
+
+### Keyboard shortcuts
+
+| Shortcut | Action |
+|---|---|
+| ⌃⌥⌘R | Start or stop recording |
+| ⌃⌥⌘M | Open the library |
+| ⌃⌥⌘H | Hide or show the recording pill |
+
+On a MacBook with a notch the menu-bar icon can end up hidden. The library has the same controls, and ⌃⌥⌘M always opens it.
+
+## Use with Claude and other MCP clients
+
+1. In CallRecorder, turn on **Settings → General → API for apps (this Mac only)**.
+2. Add the MCP server, for example in Claude Code:
+
+   ```bash
+   claude mcp add callrecorder -- /Applications/CallRecorder.app/Contents/MacOS/callrec-mcp
+   ```
+
+3. Ask things like "What did we decide with the supplier this month?". See [docs/MCP.md](docs/MCP.md) for the tools and setup in other clients.
+
+## Build from source
+
+You need Xcode Command Line Tools (Swift 5.9 or later). SwiftPM downloads WhisperKit and FluidAudio during the build.
 
 ```bash
-scripts/build-app.sh          # → build/CallRecorder.app
+git clone https://github.com/crazyursus92/call-recorder.git
+cd call-recorder
+scripts/build-app.sh          # builds build/CallRecorder.app
 open build/CallRecorder.app
 ```
 
-Подпись: идентичность выбирается детерминированно. Порядок: переменная `SIGN_IDENTITY` (имя или SHA-1 сертификата) →
-файл `build/.sign-identity` (если есть) → первая `Apple Development` по сортировке SHA-1 → иначе ad-hoc с предупреждением.
-Выбранная идентичность печатается и сохраняется в `build/.sign-identity`, поэтому все следующие сборки подписываются тем же
-сертификатом. **Это важно**: при смене подписи macOS сбрасывает выданные права (TCC), и их придётся выдавать заново.
-Сменить сертификат — задать `SIGN_IDENTITY=...` (он запишется в файл) или удалить `build/.sign-identity`.
-Hardened runtime и sandbox не используются. Список сертификатов: `security find-identity -v -p codesigning`.
+The build signs the app with the first Apple Development certificate it finds, or ad hoc if there is none. Keep using the same certificate: when the signature changes, macOS resets the permissions you granted. Set `SIGN_IDENTITY` to choose another certificate.
 
-Тесты модулей запускайте с отдельной папкой данных, чтобы не задеть настоящие записи:
+Run the tests with a separate data folder so they don't touch your real recordings:
 
 ```bash
 CALLRECORDER_HOME=$(mktemp -d) swift test
 ```
 
-`swift run callrec` — CLI-прототип записи.
+## Documentation
 
-## Первый запуск и права
+The detailed docs are in Russian for now.
 
-При первом запуске откроется окно с инструкцией (потом доступно в «Настройки… → Права»). Иконка микрофона появится в
-строке меню. Пока открыто окно Библиотеки, настроек или первого запуска, у CallRecorder есть значок в Dock и в ⌘Tab;
-когда все окна закрыты, приложение остаётся только в строке меню. Окна Библиотеки и настроек — отдельные процессы, поэтому
-если открыты оба, значков в Dock тоже два.
+- [Full user guide](docs/GUIDE.ru.md): auto-recording rules, S3 setup, library, models, updates, file layout
+- [MCP server](docs/MCP.md) and [API contract](docs/MCP-API.md)
+- [Transcription models](docs/MODELS.md)
+- [Analyze button](docs/ANALYZE.md)
+- [Importing audio files](docs/IMPORT.md)
+- [Status for widgets](docs/STATUS-API.md)
+- [Updates](docs/UPDATES.md)
+- [Product spec](SPEC.md) and [module contract](CONTRACT.md)
 
-1. **Микрофон** — нажмите «Запросить» и подтвердите диалог. Если диалога нет или вы отказали:
-   Системные настройки → Конфиденциальность и безопасность → **Микрофон** → включите CallRecorder.
-2. **Запись системного звука** — «Запросить» и подтвердите. Вручную: Системные настройки → Конфиденциальность и
-   безопасность → **Запись экрана и системного звука** (раздел «Только системный звук») → включите CallRecorder.
-3. **Универсальный доступ** (необязательно) — нужен только чтобы подставлять заголовок окна (например, название
-   встречи) в метаданные. Системные настройки → Конфиденциальность и безопасность → **Универсальный доступ**.
+## Limitations
 
-После выдачи права иногда нужно перезапустить приложение (Выход в меню → открыть снова).
-Кнопка «Открыть настройки» в разделе «Права» открывает нужную панель; «Обновить статус» перечитывает состояние.
+- Without headphones, the other participants' voices also reach your microphone as an echo.
+- System audio includes every app except CallRecorder, so notifications and music end up in the recording.
+- Apple Silicon only. Intel Macs are not supported.
 
-## Если иконки не видно в строке меню
+## Contributing
 
-На MacBook с вырезом и множеством иконок macOS прячет «лишние» иконки за вырез, и меню приложения недоступно. Тогда:
+Bug reports and pull requests are welcome. Please open an issue first for larger changes.
 
-- **⌃⌥⌘M** — Библиотека (работает без права «Универсальный доступ»). Она же открывается повторным
-  запуском приложения: двойной клик по CallRecorder в Finder/Launchpad или `open build/CallRecorder.app`.
-- **⌃⌥⌘R** — начать/остановить запись (ручную; как пункт меню).
-- **⌃⌥⌘H** — скрыть/показать плашку записи (см. ниже).
-- В тулбаре Библиотеки всегда есть кнопка «Записать» (во время записи — таймер и остановка) и меню состояния:
-  «Новая встреча», «Автозапись», очередь загрузки и «Повторить загрузку», «Открыть папку записей», «Настройки…».
-  Ошибка записи показывается полосой над списком.
-- Если при запуске иконка оказалась за пределами экрана, Библиотека откроется сама с подсказкой. Чтобы вернуть
-  иконку, ⌘-перетащите лишние иконки из строки меню (или уберите их в настройках этих приложений).
+## License
 
-## Запись экрана
-
-По желанию: «Настройки → Запись → Записывать экран» (по умолчанию выключено). Вместе со звуком встречи пишется видео
-основного экрана, 5 кадров в секунду, в файл `screen.mov` в папке записи. Окна самого CallRecorder в видео не попадают.
-Нужно разрешение macOS «Запись экрана»: если его нет, приложение один раз попросит его, а запись идёт только со звуком,
-и в меню видно, почему. Видео остаётся на этом Mac, в S3 не выгружается. Открыть его можно в Библиотеке:
-«Ещё → Открыть запись экрана».
-
-Во время записи экран можно включить или выключить кнопкой со значком монитора на плашке, под ■. Звук не прерывается,
-а нажатие меняет ту же настройку «Записывать экран». Если экран выключили и снова включили в той же записи, следующий
-кусок видео пишется в `screen-2.mov` (затем `screen-3.mov`…). Библиотека открывает `screen.mov`, остальные лежат рядом
-в папке записи.
-
-## Плашка записи
-
-Пока идёт запись (и пока она сохраняется), к боковому краю экрана прижата узкая вертикальная тёмная «таблетка»
-(44×130 pt). Сверху вниз: пульсирующая красная точка, `REC`, таймер одной строкой мелким моноширинным шрифтом
-(`12:34`, после часа — ещё мельче `1:02:34`), маленькая иконка приложения-источника (Zoom, Telegram и т. п.; для ручной
-записи значка нет) и кнопка ■ — остановить запись. Полное имя источника — во всплывающей подсказке. При наведении вместо
-точки появляется кнопка «скрыть» (перечёркнутый глаз). Во время сохранения точка серая, вместо `REC` — `СОХР.`, таймер
-застывает на итоговой длительности, ■ неактивна.
-
-- По умолчанию — у правого края экрана с курсором, примерно на трети высоты. Перетаскивайте мышью: плашка ездит
-  только вверх-вниз вдоль края, а если увести курсор за середину экрана — перескакивает к другому (левому/правому) краю.
-  Положение запоминается. При отключении монитора или смене разрешения возвращается в видимую область.
-- Не забирает фокус, не появляется в ⌘Tab и Mission Control, видна на всех рабочих столах и поверх полноэкранных окон.
-- **Скрыть:** ⌃⌥⌘H или кнопка «скрыть» — только до конца текущей записи; в следующей плашка появится снова.
-  Насовсем — «Настройки… → Основные → Показывать плашку записи». Если настройка выключена, ⌃⌥⌘H всё равно покажет
-  плашку в текущей записи.
-- **Демонстрация экрана и скриншоты.** Окну плашки выставлен запрет захвата (`sharingType = .none`): `screencapture`
-  одного окна его не снимает. Но на новых macOS захват через ScreenCaptureKit (Zoom, Meet, Telegram, QuickTime) может
-  этот запрет игнорировать, и ScreenCaptureKit видит окно в списке доступных. Перед демонстрацией экрана, где плашку
-  видеть не должны, скройте её ⌃⌥⌘H. Проверить на своём Mac: `scripts/check-badge-capture.sh` (экран должен быть
-  разблокирован, терминалу нужно право «Запись экрана»).
-- Плашка создаётся при старте записи и уничтожается после неё; в простое ни окна, ни таймеров нет. Таймер
-  обновляется раз в секунду (слой Core Animation, без перерисовки контролов) только пока плашка видна, пульсация —
-  анимация Core Animation.
-
-## Приложения для автозаписи
-
-В «Настройки… → Основные → Записывать автоматически» по умолчанию отмечены только **Яндекс Телемост и Zoom**.
-VoiceInk, Dia и другие приложения не запускают и не продлевают автоматическую запись. Все приложения по-прежнему
-можно записывать вручную: **⌃⌥⌘R**. Сам переключатель «Автозапись» по умолчанию выключен.
-
-Флажки включают и выключают приложения. «Добавить приложение…» открывает выбор `.app` в `/Applications`;
-добавленное приложение сразу включается в список автозаписи. Пользовательские строки можно удалить, а Телемост
-и Zoom — выключить флажками. Если снять все флажки, автоматических записей не будет. Исключения применяются
-дополнительно к этому списку. При обновлении существующей установки без списка используются Телемост и Zoom;
-ранее сохранённый пустой список не заменяется значениями по умолчанию.
-
-## Настройка S3
-
-«Настройки… → S3»: эндпойнт, регион, бакет, префикс, path-style, Access Key ID и Secret. Ключи хранятся только в
-Keychain (service `CallRecorder.S3`). «Проверить подключение» кладёт `<prefix>/_healthcheck/<hostname>.txt`.
-
-| | Эндпойнт | Регион | Path-style |
-|---|---|---|---|
-| Yandex Object Storage | `https://storage.yandexcloud.net` | `ru-central1` | вкл. |
-| AWS S3 | `https://s3.<регион>.amazonaws.com` | `eu-central-1` и т. п. | вкл. или выкл. (оба работают) |
-
-**Политика ключа — минимальная: только запись.** Приложение использует `PutObject` и multipart-загрузку
-(`CreateMultipartUpload`, `UploadPart`, `CompleteMultipartUpload`); чтение, листинг и удаление не нужны.
-Пример для AWS (замените бакет и префикс):
-
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [{
-    "Effect": "Allow",
-    "Action": ["s3:PutObject"],
-    "Resource": "arn:aws:s3:::my-bucket/calls/*"
-  }]
-}
-```
-
-В Yandex Object Storage роль сервисного аккаунта `storage.uploader` на бакет (только загрузка). Если `PutObject`
-разрешён, multipart разрешён тем же правом.
-
-## Библиотека встреч
-
-Меню → «Библиотека…» (или ссылка `callrecorder://library`; `callrecorder://meeting/<recording_id>` открывает встречу).
-Это отдельное окно на SwiftUI: оно открывается как процесс `CallRecorder --library` и занимает память только пока открыто,
-процесс строки меню SwiftUI не загружает.
-
-- **Слева** — встречи из текущей и прежней папки записей, новые сверху: название, дата, длительность, приложение, состояние
-  обработки. Поиск (⌘F) идёт по названию, итогам разбора (резюме, задачи, договорённости) и тексту расшифровок, есть фильтр по приложению. Части одной разделённой встречи
-  помечены «1/2», «2/2» и связаны кнопками в карточке.
-- **Встреча** — плеер двух дорожек с общим временем (пробел — пуск/пауза, ←/→ — перемотка на 5 с, ⌥←/⌥→ — на 30 с,
-  скорость 1–2×, громкость «Вы» и «Собеседники» отдельно), лента говорящих и расшифровка. Клик по реплике или по ленте
-  перематывает; текущая реплика подсвечивается и остаётся в видимой области, пока вы сами не прокрутили список
-  (кнопка «К текущей реплике» возвращает слежение). Имена, определённые автоматически (по подписи на экране или по голосу),
-  показаны курсивом со знаком «?» — это предположение; подсказка показывает уверенность и долю подтверждённой речи.
-- **Название встречи**: карандаш рядом с названием, двойной щелчок по нему или «…» → «Переименовать…». Return сохраняет,
-  Esc отменяет, пустое название возвращает прежнее (из окна созвона или заметки). Название хранится в `title.json` записи
-  и уходит в S3 вместе с расшифровкой.
-- **Вкладки встречи**: «Резюме», «Задачи», «Договорённости» и «Диалог» (полная расшифровка). Если резюме есть, встреча
-  открывается на нём, иначе на диалоге. Итог берётся из сохранённых разборов (`analysis.json`): резюме из архива заметок
-  делится по разделам, а разбор «Решения и задачи» заполняет вкладки задач и договорённостей. Пустая вкладка предлагает
-  «Разобрать»: расшифровка уходит в выбранный сервис (Claude или ChatGPT). Автоматически — только если включить
-  «Разбирать встречи автоматически» в настройках (раздел «Расшифровка и модели», по умолчанию выключено): тогда после
-  каждой расшифровки делаются «Резюме» и «Решения и задачи», по одной встрече за раз; встречу со свежим разбором повторно
-  не отправляем, пока не изменится расшифровка.
-- **Сервис разбора** (там же, «Сервис разбора»; общий для автоматического разбора и кнопки «Разобрать»): Claude Code или
-  Codex по подписке; локальная модель через Ollama (адрес, по умолчанию `http://127.0.0.1:11434`, и модель, по умолчанию
-  первая установленная; окно модели подбирается под длину расшифровки); Anthropic API или OpenAI API по своему ключу
-  (модель меняется в поле «Модель»). Ключи API хранятся в Связке ключей этого Mac (`CallRecorder.AnalysisAPI`), не в настройках.
-- **Обработка**: «Расшифровать», «Переобработать» (весь процесс или с определения имён), «Отменить». Если запись уже
-  обрабатывает очередь основного приложения, вторая обработка не запускается. Нет модели — кнопка «Скачать модель» с размером
-  и ходом загрузки (только по вашему нажатию). Пока идёт повторная обработка или она закончилась ошибкой, остаётся видна
-  прежняя расшифровка. Экспорт: «Скопировать расшифровку», «Экспорт в Markdown…», «Показать в Finder».
-- **«Кто это?»**: нажмите на имя собеседника в реплике или в легенде ленты. В карточке можно послушать характерный фрагмент
-  речи этого говорящего, найти человека в банке голосов по имени или псевдониму, создать нового или снять имя. Автоматическое
-  имя (по подписи на экране или по голосу) подтверждается одним нажатием «Да, это …». Если человек с таким именем или
-  псевдонимом уже есть, окно предложит его, а не создаст дубликат. Имя сохраняется сразу; голос запоминается, если в записи
-  достаточно чистой речи. Записи, обработанные старой версией, голос не запоминают, пока их не разделят заново
-  (кнопка «Разделить собеседников заново»). После назначения окно спросит, пересчитать ли имена в других встречах
-  (по 100 записей за раз, ход показан, занятые записи пропускаются), и ничего не делает без вашего согласия.
-- **Раздел «Люди»** (переключатель над списком): список людей с числом встреч, образцы голоса с прослушиванием и переходом к
-  месту во встрече, переименование, псевдонимы, объединение двух людей и удаление (оба действия — с подтверждением и
-  объяснением последствий), фильтр встреч по человеку. Голоса хранятся только на этом Mac. Работа идёт через
-  `CallRecorder --voices` (JSON в stdin/stdout, см. CONTRACT.md); имена не попадают в аргументы процесса и логи.
-- Окно ничего не удаляет из записей. Файлы с неподдерживаемой версией схемы показываются понятным сообщением, а не ошибкой.
-
-Проверка, что основной процесс не загружает SwiftUI: `scripts/check-main-images.sh [путь к .app]`.
-
-## Модели расшифровки
-
-Расшифровка работает на моделях Whisper, разделение собеседников — на модели community-1. Модели лежат в
-`<корень данных>/models` и скачиваются только по вашему нажатию; запись и загрузка в S3 работают и без них.
-
-- **Поставить.** Меню → «Модели…» (или «Подробнее» в баннере библиотеки) → «Скачать» у нужной модели.
-  Встроенные: large-v3-turbo (основная, около 0,6 ГБ), large-v3 (точнее и медленнее, около 0,9 ГБ),
-  community-1 (разделение собеседников, около 22 МБ). Там же выбирается модель для новых расшифровок.
-  Пока нужной модели нет, вверху библиотеки висит баннер с кнопкой «Скачать»; после загрузки ждущие записи
-  обрабатываются сами.
-- **Обновить.** «Проверить обновления» читает только списки файлов на сервере, сами модели не скачивает.
-  Обновление Whisper предлагается, если изменились файлы именно этой модели; community-1 обновляется только
-  вместе с программой. Новые модели помечены «Не проверена автором программы»; для остальных нужна новая
-  версия программы. После установки новой версии прежняя остаётся на диске.
-- **Удалить.** В листе «Модели» у установленного комплекта — «Удалить…» с подтверждением. Комплект, который
-  прямо сейчас использует обработка, удалить нельзя; нужную для расшифровки модель сначала замените другой.
-
-## Обновления
-
-Приложение обновляется само: раз в сутки проверяет адрес обновлений (переключатель в настройках), при новой версии
-предлагает «Обновить до X…», скачивает, проверяет подпись Ed25519 и ставит; если новая версия не запустилась —
-возвращается прежняя. Записи, настройки и модели лежат отдельно и не меняются. Пока в сборке нет адреса и открытого
-ключа, обновления выключены и в сеть приложение не ходит. Контракт целиком: `docs/UPDATES.md`.
-
-Выпуск версии — `scripts/release.sh`: собирает приложение, архивирует, делает `latest.json` с подписью и проверяет
-выпуск так же, как это сделает приложение. Кладёт всё в `dist/<version>-<build>/` и **никуда не отправляет** —
-три файла (`latest.json`, `latest.json.sig`, zip) выкладываются на сервер вручную.
-
-```bash
-scripts/release.sh 0.2.0 --feed https://example.com/callrecorder/latest.json \
-  --public-key <base64> --key-file <файл ключа> [--notes notes.md]
-```
-
-Версия и сборка подставляются в Info.plist готового бандла до подписи (`APP_VERSION`, `APP_BUILD`,
-`UPDATE_FEED_URL`, `UPDATE_PUBLIC_KEYS` в `scripts/build-app.sh`; без них сборка прежняя). Проверка всего пути
-выпуска без полной сборки: `scripts/test-release.sh` (поддельный маленький .app, временный ключ).
-
-Ключи — `updatectl` (отдельная программа, в приложение не входит): `keygen --out <файл>` (секрет в файл 0600,
-существующий не перезаписывает, открытый ключ печатает в base64), `sign --key-file <файл> <файл>`,
-`verify --public-key <base64> <файл>`. Секретный ключ никогда не попадает в репозиторий, приложение, stdout и логи.
-
-При временной (ad-hoc) подписи после каждого обновления macOS попросит разрешения заново (микрофон, системный звук,
-запись экрана, Accessibility); с сертификатом они сохраняются. Для чужих Mac нужны Developer ID и нотаризация.
-
-## Как это работает
-
-- **Автодетект.** Пока «Автозапись» выключена (по умолчанию), приложение не опрашивает ничего. Когда включена — раз в
-  секунду смотрит, какие процессы держат микрофон (Core Audio). Если микрофон занят разрешённым и не исключённым приложением
-  непрерывно «задержку старта» (3–5 с), запись стартует (короткий сигнал Tink, красная точка в меню). Запись
-  останавливается, когда среди держателей входа нет разрешённых неисключённых приложений «задержку остановки»
-  (30–60 с). Другие держатели микрофона не мешают остановке. Bundle ID сравниваются точно, без учёта регистра,
-  после сведения вспомогательных процессов к приложению-владельцу.
-- **Ручная запись** — «Начать запись» в меню, в окне управления или ⌃⌥⌘R; идёт до ручной остановки, автостоп не действует. Любая ручная остановка не даёт
-  автозаписи тут же стартовать заново для текущих клиентов — до освобождения ими микрофона или на 30 минут
-  (в том числе в первые секунды звонка). Другой разрешённый клиент может начать новый отсчёт. Источником ручной
-  записи выбирается разрешённый клиент, если он есть, иначе первый держатель микрофона.
-- **Выключение «Автозаписи» во время автоматической записи** не обрывает её: запись дойдёт до штатного автостопа, но новые
-  автостарты уже не происходят. Ручную запись переключатель не затрагивает.
-- **Сохранение.** После остановки в меню «Сохранение…»: склейка дорожек идёт в фоне, пока она не закончится, новую запись
-  начать нельзя. Выход из приложения во время записи дожидается сохранения.
-- **Сон.** Перед сном Mac запись останавливается и ставится в очередь, детектор сбрасывается; после пробуждения отсчёт
-  задержки старта идёт заново, и если звонок идёт, начнётся новая запись. Во время записи включён запрет простойного сна,
-  поэтому погасший экран запись не прерывает. Ошибка записи или неудачный старт тоже сбрасывают детектор.
-- **Запуск и восстановление.** При запуске в меню «Восстановление…», пока допиливаются записи, оставшиеся после падения
-  (список снимается до старта детектора; запись в это время запрещена). Затем в очередь ставятся **все** завершённые
-  каталоги записей, у которых нет `uploaded_at`, при необходимости достраивается `meta.json`: очередь на диске не
-  единственный источник правды.
-- **Настройки** открываются в отдельном процессе; любое изменение (после короткой паузы на объединение событий) сообщается
-  основному процессу, он применяет единый снимок к детектору и очереди. S3 проверяется перед сохранением («Сохранить»
-  или «Проверить подключение»): некорректный эндпойнт, бакет или префикс не записываются, в окне показана причина.
-- **Загрузка** стартует после остановки: `mic.m4a`, `system.m4a`, затем `meta.json` (признак полной выгрузки). Очередь
-  на диске, докачка multipart, повтор с экспоненциальной паузой (до 10 мин) и сразу при появлении сети.
-  Локально запись удаляется через N дней (настройка, по умолчанию 7) после подтверждённой загрузки.
-- **Неудачные восстановления.** Если запись после сбоя восстановить нельзя, CaptureKit кладёт в каталог
-  `.recovery-failed.json` (карантин). При запуске такие каталоги **без аудио** (обе дорожки `*.aac` отсутствуют или по
-  0 байт и нет `*.m4a`) удаляются. Карантин с аудиоданными остаётся для ручного разбора, но удаляется через те же N дней
-  (если N > 0), считая от времени маркера. Проверка повторяется раз в сутки.
-
-## Где лежат файлы
-
-Корень данных: `~/Library/Application Support/CallRecorder` (или `$CALLRECORDER_HOME`).
-
-```
-recordings/<recording_id>/     mic.m4a, system.m4a, meta.json, session.json, capture.json, upload.json,
-                               processing.json, transcript.json, transcript.md (после обработки)
-upload-queue.json              очередь загрузки
-models/                        модели расшифровки (см. «Модели расшифровки»)
-```
-
-Ключи в S3: `<prefix>/YYYY/MM/DD/<recording_id>/{mic.m4a,system.m4a,meta.json,transcript.json,transcript.md}`, где
-`recording_id = yyyyMMdd-HHmmss-xxxx` (локальное время старта). Настройки — UserDefaults `org.aozhiganov.callrecorder`.
-
-### Люди и резервная копия
-
-Карточки людей лежат в `<корень данных>/people/<id>.md` (формат Obsidian); раздел «Заметки» в них ваш, приложение его
-не трогает. Если S3 включён, карточки уходят в `<prefix>/people/`, а банк голосов — зашифрованным файлом
-`<prefix>/people/voices.sqlite.enc`. Ключ шифрования хранится в Связке ключей; сохраните его копию кнопкой
-«Скопировать ключ резервной копии» (Настройки → S3) в менеджер паролей — без него копию не открыть.
-На новом Mac скачайте `voices.sqlite.enc` из S3 и нажмите «Восстановить из файла…».
-
-Перенос встреч и людей из архива заметок Obsidian (сначала проверка без записи):
-
-```sh
-CallRecorder.app/Contents/MacOS/CallRecorder --import-notes ~/папка-архива --dry-run
-CallRecorder.app/Contents/MacOS/CallRecorder --import-notes ~/папка-архива
-```
-
-## Ограничения
-
-- Без наушников звук собеседников из динамиков попадает в микрофон: в `mic.m4a` будет эхо дорожки `system`. Для
-  чистого разделения используйте наушники.
-- Системный звук пишется целиком (все приложения, кроме самого CallRecorder): уведомления и музыка попадут в `system`.
-- Заголовок окна доступен только с правом «Универсальный доступ»; без него `window_title` в `meta.json` — `null`.
-- Приложение только записывает; участников звонка о записи предупреждаете вы. Пока запись идёт, в меню горит красная точка
-  и у края экрана видна плашка записи (если её не скрыли).
-- Нотаризации нет: приложение собирается и подписывается локально.
-
-## Лицензия
-
-Код — MIT, см. [LICENSE](LICENSE). Сторонние библиотеки и модели распространяются на своих условиях, авторы и лицензии
-перечислены в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); полные тексты лежат в готовом приложении, в
-`Contents/Resources/Licenses`.
+CallRecorder is released under the [MIT License](LICENSE). Third-party libraries and models keep their own licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
