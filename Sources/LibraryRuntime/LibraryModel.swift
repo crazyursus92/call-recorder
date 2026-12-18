@@ -41,6 +41,7 @@ final class LibraryModel: ObservableObject {
     let jobs: JobController
     let importer = ImportCenter()
     let models = ModelsCenter()
+    let recorder = RecorderCenter()
     let people: PeopleModel
     let fragments = FragmentPlayer()
     let fragmentState = FragmentState()

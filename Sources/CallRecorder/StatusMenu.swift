@@ -13,7 +13,6 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private var processingQuery: Task<Bool, Never>?
 
     private var tickTimer: Timer?
-    var onControl: (() -> Void)?
     var onLibrary: (() -> Void)?
     var onModels: (() -> Void)?
     var onUpdates: (() -> Void)?
@@ -188,7 +187,6 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             if controller.checkStorage() { NSWorkspace.shared.open(controller.recordingsRoot) }
         case .library: onLibrary?()
         case .models: onModels?()
-        case .control: onControl?()
         case .settings: onSettings()
         case .updates: onUpdates?()
         case .quit: NSApp.terminate(nil)
@@ -215,7 +213,7 @@ final class StatusMenuBuilder {
     }
 
     enum Command: String, CaseIterable {
-        case start, stop, split, toggleAuto, retryUpload, folder, library, models, control, settings, updates, quit
+        case start, stop, split, toggleAuto, retryUpload, folder, library, models, settings, updates, quit
 
         static func from(_ item: NSMenuItem) -> Self? {
             guard let value = item.representedObject as? String else { return nil }
@@ -287,9 +285,8 @@ final class StatusMenuBuilder {
         update = item("", "arrow.down.circle", .updates)
         for row in [
             header, .separator(), toggle, split, auto, uploadSeparator, upload, retry, error, .separator(),
-            item("Библиотека…", "books.vertical", .library, key: "l"),
+            item("Библиотека…", "books.vertical", .library, key: "m", modifiers: global),
             item("Открыть папку записей", "folder", .folder), models,
-            item("Окно управления", "slider.horizontal.3", .control, key: "m", modifiers: global),
             item("Настройки…", "gearshape", .settings, key: ","), update, .separator(),
             item("Выход", "power", .quit, key: "q"),
         ] { menu.addItem(row) }

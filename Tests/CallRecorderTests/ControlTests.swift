@@ -163,20 +163,17 @@ final class ControlTests: XCTestCase {
         XCTAssertTrue(keys.registered.isEmpty)
     }
 
-    func testControlWindowLaunchSlotIsIndependent() {
-        XCTAssertEqual(WindowLauncher.slot(for: WindowProcess.controlArg), "control")
+    func testLaunchSlots() {
+        XCTAssertEqual(WindowLauncher.slot(for: WindowProcess.libraryArg), "library")
         XCTAssertEqual(WindowLauncher.slot(for: WindowProcess.settingsArg), "window")
         XCTAssertEqual(WindowLauncher.slot(for: WindowProcess.onboardingArg), "window")
     }
 
-    func testControlViewBuildsWithHint() {
-        let c = ControlContent(token: "t", showHint: true)
-        let v = c.makeView()
-        func texts(_ v: NSView) -> [String] {
-            ((v as? NSTextField).map { [$0.stringValue] } ?? []) + v.subviews.flatMap(texts)
-        }
-        let all = texts(v).joined(separator: "\n")
-        XCTAssertTrue(all.contains("⌃⌥⌘M"))
-        XCTAssertTrue(all.contains("Иконка не помещается в строку меню"))
+    func testStatusCarriesHiddenMenuIcon() {
+        var s = ControlStatus(phase: .idle, autoRecord: true)
+        XCTAssertEqual(ControlStatus(dictionary: s.dictionary())?.menuIconHidden, false)
+        s.menuIconHidden = true
+        XCTAssertEqual(ControlStatus(dictionary: s.dictionary()), s)
+        XCTAssertTrue(HotKeys.help.contains("⌃⌥⌘M — библиотека"))
     }
 }

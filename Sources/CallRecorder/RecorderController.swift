@@ -109,7 +109,7 @@ final class RecorderController {
         deps.queue.onChange = { [weak self] items in
             guard let self else { return }
             self.uploadLock.lock(); self.uploadStatuses = items; self.uploadLock.unlock()
-            // Окно управления показывает очередь: сообщаем на main (сам пост дешёвый, без подписчиков — пустой).
+            // Библиотека показывает очередь: сообщаем на main (сам пост дешёвый, без подписчиков — пустой).
             DispatchQueue.main.async {
                 NotificationCenter.default.post(name: .recordingStateChanged, object: nil)
             }
@@ -277,7 +277,7 @@ final class RecorderController {
         } else if uploadsActive, s3Changed {
             queue.configChanged()
         }
-        post()   // автозапись могла смениться — обновить окно управления
+        post()   // автозапись могла смениться — обновить Библиотеку
     }
 
     nonisolated static func uploadsActive(_ s: SettingsSnapshot, _ creds: S3Credentials?) -> Bool {

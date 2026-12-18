@@ -260,7 +260,7 @@ final class SettingsApplication: NSObject, NSApplicationDelegate, NSWindowDelega
                                            checkControls: checkControls)
         current = delegate
         app.delegate = delegate
-        app.setActivationPolicy(.accessory)
+        DockPresence.window(automated: snapshot != nil).apply(to: app)
         if snapshot != nil {
             app.finishLaunching()
             delegate.start()

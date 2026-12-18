@@ -72,7 +72,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControlActions {
         (controller, configProvider) = RecorderController.live(diagnostics: diagnostics)
         if diagnostics?.options.disabled.contains(.statusItem) != true {
             statusMenu = StatusMenu(controller: controller) { [weak self] in self?.openSettings() }
-            statusMenu?.onControl = { [weak self] in self?.showControl() }
             statusMenu?.onLibrary = { [weak self] in self?.showLibrary() }
             statusMenu?.onModels = { [weak self] in self?.showModels() }
             diagnostics?.note("NSStatusItem создан")
@@ -110,7 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControlActions {
         hotKeys.onAction = { [weak self] action in
             switch action {
             case .toggleRecording: self?.toggleRecording()
-            case .showControl: self?.showControl()
+            case .showControl: self?.showLibrary()
             case .toggleBadge: self?.badge?.toggleVisibility()
             }
         }
@@ -119,7 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControlActions {
             diagnostics?.note("HotKeys.register result=\(hotKeysOK), registered=\(hotKeys.registered.count)")
         } else { diagnostics?.note("HotKeys отключены") }
 
-        // Команды окна управления (отдельный процесс); чужие команды без токена отбрасываются.
+        // Команды окна «Библиотека» (отдельный процесс); чужие команды без токена отбрасываются.
         if distributed {
             let token = launcher.token
             DistributedNotificationCenter.default().addObserver(forName: .controlCommand, object: nil,
@@ -158,7 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControlActions {
         // URL-команды callrecorder:// (виджеты). Ссылки, пришедшие до этой точки, выполняются сейчас;
         // старт во время recovery откладывается до готовности.
         if diagnostics == nil {
-            let target = AppURLTarget(controller: controller, showControl: { [weak self] in self?.showControl() },
+            let target = AppURLTarget(controller: controller, showControl: { [weak self] in self?.showLibrary() },
                                       showLibrary: { [weak self] id in self?.showLibrary(meeting: id) },
                                       showModels: { [weak self] in self?.showModels() })
             let router = URLCommandRouter(target: target,
@@ -178,12 +177,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControlActions {
             early.forEach { router.handle($0) }
         }
 
-        // Иконка могла не поместиться в строку меню (вырез, много иконок) — один раз показываем окно управления.
+        // Иконка могла не поместиться в строку меню (вырез, много иконок) — один раз открываем библиотеку:
+        // запись управляется из её тулбара, а подсказка объясняет, как вернуть значок.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             MainActor.assumeIsolated {
-                guard let self else { return }
-                if self.diagnostics == nil, self.statusMenu?.isItemOnScreen != false { return }
-                self.showControl(hint: true)
+                guard let self, self.diagnostics == nil, self.statusMenu?.isItemOnScreen == false else { return }
+                self.showLibrary()
             }
         }
         diagnostics?.begin(controller: controller, delegate: self)
@@ -191,14 +190,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControlActions {
 
     /// Повторный `open` приложения, двойной клик в Finder/Launchpad.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        showControl()
+        showLibrary()
         return false
-    }
-
-    private func showControl(hint: Bool = false) {
-        guard diagnostics?.options.disabled.contains(.controlWindow) != true else { diagnostics?.note("Control helper отключён"); return }
-        launcher.open(WindowProcess.controlArg, extra: hint ? [WindowProcess.offscreenHintArg] : [])
-        diagnostics?.note("Control helper running=\(launcher.isRunning(WindowProcess.controlArg))")
     }
 
     /// Окно «Библиотека» — отдельный процесс; повторный вызов поднимает его (или открывает нужную встречу).
@@ -351,14 +344,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControlActions {
 
     func sendStatus() {
         statusPending = false
-        let s = ControlStatus.make(from: controller, autoRecord: AppSettings.autoRecord, hotkeys: hotKeysOK)
+        var s = ControlStatus.make(from: controller, autoRecord: AppSettings.autoRecord, hotkeys: hotKeysOK)
+        s.menuIconHidden = statusMenu?.isItemOnScreen == false
         DistributedNotificationCenter.default().postNotificationName(.controlStatus, object: nil,
                                                                      userInfo: s.dictionary(), deliverImmediately: true)
     }
 
     /// Изменения объединяются за 0,3 с (прогресс загрузки может приходить часто).
     private func scheduleStatus() {
-        guard launcher.isRunning(WindowProcess.controlArg), !statusPending else { return }
+        guard launcher.isRunning(WindowProcess.libraryArg), !statusPending else { return }
         statusPending = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
             MainActor.assumeIsolated { if self?.statusPending == true { self?.sendStatus() } }

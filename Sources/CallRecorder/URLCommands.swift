@@ -204,7 +204,7 @@ enum URLForward {
     }
 }
 
-/// Цель для AppDelegate: запись — контроллер, окно управления — делегат.
+/// Цель для AppDelegate: запись — контроллер, Библиотека — делегат.
 @MainActor
 final class AppURLTarget: URLCommandTarget {
     private let controller: RecorderController

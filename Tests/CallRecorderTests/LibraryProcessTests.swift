@@ -6,7 +6,6 @@ import XCTest
 final class LibraryProcessTests: XCTestCase {
     func testLibraryHasItsOwnWindowSlotAndEnvironment() {
         XCTAssertEqual(WindowLauncher.slot(for: WindowProcess.libraryArg), "library")
-        XCTAssertNotEqual(WindowLauncher.slot(for: WindowProcess.libraryArg), WindowLauncher.slot(for: WindowProcess.controlArg))
         XCTAssertNotEqual(WindowLauncher.slot(for: WindowProcess.libraryArg), WindowLauncher.slot(for: WindowProcess.settingsArg))
         XCTAssertEqual(WindowProcess.libraryArg, "--library")
         // Окно библиотеки получает токен и pid основного процесса, как остальные окна: закрывается вместе с ним.

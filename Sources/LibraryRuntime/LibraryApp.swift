@@ -1,5 +1,6 @@
 import AppKit
 import LibraryKit
+import SettingsBridge
 import SwiftUI
 
 /// Параметры запуска: `--library [<recording_id>] [--models]` и отладочные `--snapshot <png> --appearance light|dark --seek <сек>`.
@@ -64,7 +65,7 @@ final class LibraryApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let app = NSApplication.shared
         let delegate = LibraryApp(launch: LibraryLaunch(arguments: arguments))
         app.delegate = delegate
-        app.setActivationPolicy(.accessory)
+        DockPresence.window(automated: delegate.launch.snapshot != nil || delegate.launch.selfTest != nil).apply(to: app)
         if delegate.launch.snapshot != nil { forceActiveAppearance() }
         withExtendedLifetime(delegate) { app.run() }
         return 0
@@ -103,6 +104,7 @@ final class LibraryApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApp.mainMenu = makeMenu()
         makeWindow()
         model.start()
+        model.recorder.connect()
         if let id = launch.meetingID { model.open(meetingID: id) }
         if launch.models { model.models.show() }
         installKeys()
@@ -114,7 +116,7 @@ final class LibraryApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationDidBecomeActive(_ notification: Notification) { model?.foldersMayHaveChanged() }
-    func applicationWillTerminate(_ notification: Notification) { model?.stop() }
+    func applicationWillTerminate(_ notification: Notification) { model?.recorder.disconnect(); model?.stop() }
     func windowShouldClose(_ sender: NSWindow) -> Bool { confirmInterruptingDownload() }
     func windowWillClose(_ notification: Notification) { NSApp.terminate(nil) }
 
@@ -310,6 +312,13 @@ final class LibraryApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
             case "analysis": if let d = model.detail { AnalysisCenter.shared.open(d.id) }
             case "refresh": model.offerRefresh()
             case "refresh-run": if case .refresh(let r)? = model.modal { r.start() }
+            case "recorder":
+                // Снимки без основного приложения: состояние записи подставляется.
+                let state = parts.count > 1 ? parts[1] : "idle"
+                model.recorder.apply(.init(phase: state == "recording" ? .recording : .idle, autoRecord: state != "off",
+                                           source: "Zoom", startedAt: Date().addingTimeInterval(-754),
+                                           error: state == "error" ? "Не удалось начать запись: нет доступа к микрофону." : nil,
+                                           upload: "Загрузка: очередь пуста", iconHidden: state == "hidden"))
             case "filter": if parts.count > 1 { model.personFilter = model.filterablePeople.first { $0.name == parts[1] }?.id }
             default: break
             }

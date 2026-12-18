@@ -22,7 +22,7 @@ final class HotKeys {
         }
     }
 
-    static let help = "⌃⌥⌘R — начать/остановить запись, ⌃⌥⌘M — окно управления, ⌃⌥⌘H — скрыть/показать плашку записи"
+    static let help = "⌃⌥⌘R — начать/остановить запись, ⌃⌥⌘M — библиотека, ⌃⌥⌘H — скрыть/показать плашку записи"
 
     var onAction: ((Action) -> Void)?
     private var refs: [EventHotKeyRef] = []

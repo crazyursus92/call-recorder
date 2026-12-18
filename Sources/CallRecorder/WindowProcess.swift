@@ -1,4 +1,5 @@
 import AppKit
+import SettingsBridge
 
 /// Окна настроек и онбординга живут в отдельном процессе (тот же бинарник с аргументом): AppKit/SwiftUI-кеши окна
 /// не возвращаются системе, а выход процесса возвращает всё. Основной процесс в простое остаётся ~12 МБ.
@@ -7,18 +8,16 @@ enum WindowProcess {
     static let openWindowNotification = DiagnosticIsolation.notification("org.aozhiganov.callrecorder.child.window.open")
     static let showS3Notification = DiagnosticIsolation.notification("org.aozhiganov.callrecorder.settings.s3")
     static let onboardingArg = "--onboarding"
-    static let controlArg = "--control"
     /// «Библиотека»: SwiftUI-окно из отдельной dylib (см. LibraryLoader), основной процесс SwiftUI не загружает.
     static let libraryArg = "--library"
     /// Открыть в библиотеке лист «Модели».
     static let modelsArg = "--models"
     static let libraryOpenNotification = Notification.Name("org.aozhiganov.callrecorder.library.open")
-    static let offscreenHintArg = "--offscreen-hint"
     /// Открыть настройки на вкладке «Обновления».
     static let updatesArg = "--updates"
 
     static var requested: String? {
-        CommandLine.arguments.dropFirst().first { $0 == onboardingArg || $0 == controlArg }
+        CommandLine.arguments.dropFirst().first { $0 == onboardingArg }
     }
 }
 
@@ -56,7 +55,6 @@ final class WindowLauncher {
 
     static func slot(for arg: String) -> String {
         switch arg {
-        case WindowProcess.controlArg: return "control"
         case WindowProcess.libraryArg: return "library"
         default: return "window"
         }
@@ -87,7 +85,7 @@ final class WindowLauncher {
     }
 
     func open(_ arg: String, extra: [String] = []) {
-        if DiagnosticIsolation.isActive, arg != WindowProcess.controlArg { return }
+        if DiagnosticIsolation.isActive { return }
         let key = Self.slot(for: arg)
         if let s = slots[key], s.process.isRunning {
             if s.kind == arg {
@@ -127,7 +125,7 @@ final class WindowLauncher {
     }
 }
 
-/// Приложение-окно: accessory, один NSWindow, выход при закрытии.
+/// Приложение-окно: значок в Dock, пока окно открыто; один NSWindow, выход при закрытии.
 @MainActor
 final class WindowApp: NSObject, NSApplicationDelegate {
     private let windows = WindowHost()
@@ -142,7 +140,7 @@ final class WindowApp: NSObject, NSApplicationDelegate {
         let app = NSApplication.shared
         let d = WindowApp(mode: mode)
         app.delegate = d
-        app.setActivationPolicy(.accessory)
+        DockPresence.window(automated: false).apply(to: app)
         withExtendedLifetime(d) { app.run() }
     }
 
@@ -162,18 +160,8 @@ final class WindowApp: NSObject, NSApplicationDelegate {
         }
         switch mode {
         case WindowProcess.onboardingArg: showOnboarding()
-        case WindowProcess.controlArg: showControl()
         default: break
         }
-    }
-
-    private func showControl() {
-        let token = ProcessInfo.processInfo.environment[ControlMessage.tokenEnv] ?? ""
-        let hint = CommandLine.arguments.contains(WindowProcess.offscreenHintArg)
-        let c = ControlContent(token: token, showHint: hint)
-        windows.show(title: "Запись звонков", size: NSSize(width: 360, height: hint ? 345 : 305),
-                     content: c, view: c.makeView())
-        c.connect()
     }
 
     private func showOnboarding() {

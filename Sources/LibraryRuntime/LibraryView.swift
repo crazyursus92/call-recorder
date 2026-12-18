@@ -7,11 +7,13 @@ struct LibraryRootView: View {
     @ObservedObject var model: LibraryModel
     @ObservedObject private var models: ModelsCenter
     @ObservedObject private var people: PeopleModel
+    @ObservedObject private var recorder: RecorderCenter
 
     init(model: LibraryModel) {
         self.model = model
         _models = ObservedObject(wrappedValue: model.models)
         _people = ObservedObject(wrappedValue: model.people)
+        _recorder = ObservedObject(wrappedValue: model.recorder)
     }
 
     var body: some View {
@@ -20,8 +22,17 @@ struct LibraryRootView: View {
                 .navigationSplitViewColumnWidth(min: 264, ideal: 304, max: 420)
         } detail: {
             VStack(spacing: 0) {
+                RecorderBanner(recorder: recorder)
                 ModelsBanner(models: models, jobs: model.jobs)
                 detail
+            }
+            .toolbar {
+                if recorder.isAvailable {
+                    ToolbarItemGroup(placement: .navigation) {
+                        RecordToolbarButton(recorder: recorder)
+                        RecorderMenu(recorder: recorder)
+                    }
+                }
             }
             .navigationTitle(model.section == .people ? "Люди" : "Встречи")
             .navigationSubtitle(subtitle)

@@ -259,10 +259,13 @@ AbortMultipartUpload, GetObject, HeadObject, ListObjects, DeleteObject (у кл�
 ## Окно «Библиотека»
 
 `CallRecorder --library [<recording_id>]` — отдельный процесс с окном на SwiftUI (список встреч, плеер двух дорожек,
-расшифровка). Устроен по образцу `--control` и `--settings`: запускается основным процессом с токеном и pid родителя
+расшифровка). Устроен по образцу `--settings`: запускается основным процессом с токеном и pid родителя
 в окружении (`CALLRECORDER_CONTROL_TOKEN`, `CALLRECORDER_PARENT_PID`), повторный вызов поднимает уже открытое окно
-(с `<recording_id>` — переключает его на встречу), окно закрывается вместе с основным процессом. Открывается из меню
-(«Библиотека…»), по `callrecorder://library` и `callrecorder://meeting/<recording_id>` (идентификатор строго
+(с `<recording_id>` — переключает его на встречу), окно закрывается вместе с основным процессом. В тулбаре — управление записью: основной процесс шлёт снимок состояния
+`org.aozhiganov.callrecorder.control.status` (фаза, автозапись, источник, начало, ошибка, загрузка, `iconHidden`),
+окно отвечает командами `control.command` с токеном (`toggleRecording`, `splitRecording`, `setAutoRecord`, `retryUpload`,
+`openSettings`, `openFolder`, `requestStatus`). Отдельного окна управления больше нет. Открывается из меню
+(«Библиотека…», ⌃⌥⌘M), повторным запуском приложения, сама — если значок не поместился в строку меню, по `callrecorder://library` и `callrecorder://meeting/<recording_id>` (идентификатор строго
 `yyyyMMdd-HHmmss-xxxx`; ссылки подчиняются настройке `urlCommands`, как остальные).
 
 - SwiftUI живёт только в `libLibraryRuntime.dylib` (`Contents/Frameworks`, точка входа `callrecRunLibrary`); логика

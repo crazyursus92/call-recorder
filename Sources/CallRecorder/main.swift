@@ -1,6 +1,7 @@
 import AppKit
 import CaptureKit
 import ProcessKit
+import SettingsBridge
 import UpdateKit
 
 if CommandLine.arguments.dropFirst().first == "--voices" {
@@ -64,7 +65,7 @@ MainActor.assumeIsolated {
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate
-        app.setActivationPolicy(.accessory)
+        DockPresence.menuBarOnly.apply(to: app)
         app.run()
     }
 }

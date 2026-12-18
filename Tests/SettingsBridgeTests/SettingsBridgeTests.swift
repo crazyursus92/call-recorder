@@ -32,3 +32,14 @@ final class SettingsBridgeTests: XCTestCase {
         XCTAssertTrue(updated.hasS3Secret)
     }
 }
+
+final class DockPresenceTests: XCTestCase {
+    func testOpenWindowShowsDockIconAndMenuBarDoesNot() {
+        XCTAssertEqual(DockPresence.window(automated: false).policy, .regular)
+        XCTAssertEqual(DockPresence.menuBarOnly.policy, .accessory)
+    }
+
+    func testSnapshotsAndSelfTestsStayOutOfDock() {
+        XCTAssertEqual(DockPresence.window(automated: true).policy, .accessory)
+    }
+}

@@ -80,29 +80,6 @@ final class WindowSnapshotTests: XCTestCase {
         NSApp.appearance = nil
     }
 
-    func testControlFits() async {
-        let recording = ControlStatus(phase: .recording, autoRecord: true, source: "Zoom", startedAt: Date().addingTimeInterval(-754),
-                                      upload: "Загрузка: в очереди 2 записи", screenCaptureGranted: true)
-        let failed = ControlStatus(phase: .idle, autoRecord: false, error: "Не удалось начать запись: нет доступа к микрофону. Выдайте право в Системных настройках.",
-                                   upload: "Загрузка: ошибка, повтор через 5 мин", canRetry: true,
-                                   uploaded: ["20261216-100000-clnt", "20261215-120000-revw"], hotkeys: false, screenCaptureGranted: false)
-        for (suffix, appearance) in appearances {
-            for (name, status, hint) in [("recording", recording, false), ("error", failed, true)] {
-                let content = ControlContent(token: "t", showHint: hint)
-                let view = content.makeView()
-                content.apply(status)
-                let (host, window) = show(content, view, title: "Запись звонков",
-                                          size: NSSize(width: 360, height: hint ? 345 : 305), appearance: appearance)
-                content.apply(status)
-                XCTAssertEqual(outside(window.contentView!), [], "управление \(name) \(suffix)")
-                await snapshot(window, "control-\(name)-\(suffix)")
-                content.disconnect()
-                host.close()
-            }
-        }
-        NSApp.appearance = nil
-    }
-
     func testBadgeFits() async {
         for (suffix, appearance) in appearances {
             NSApp.appearance = NSAppearance(named: appearance)

@@ -1,13 +1,13 @@
 import AppKit
 import UploadKit
 
-// Протокол между основным процессом и процессом окна управления (--control).
+// Протокол между основным процессом и окном «Библиотека» (управление записью в его тулбаре).
 // Команды идут окно → основной процесс, статус — основной процесс → окно; оба через DistributedNotificationCenter.
 
 extension Notification.Name {
-    /// Окно управления → основной процесс: команда (userInfo: cmd, value?, token).
+    /// Окно Библиотеки → основной процесс: команда (userInfo: cmd, value?, token).
     static let controlCommand = DiagnosticIsolation.notification("org.aozhiganov.callrecorder.control.command")
-    /// Основной процесс → окно управления: снимок состояния (userInfo: ControlStatus.dictionary()).
+    /// Основной процесс → окно Библиотеки: снимок состояния (userInfo: ControlStatus.dictionary()).
     static let controlStatus = DiagnosticIsolation.notification("org.aozhiganov.callrecorder.control.status")
     /// Основной процесс → окно настроек: ход переноса записей (userInfo: state running|done, text).
     static let migrationReply = DiagnosticIsolation.notification("org.aozhiganov.callrecorder.migration.reply")
@@ -117,6 +117,8 @@ struct ControlStatus: Equatable {
     var screenCaptureGranted: Bool?
     var supportsRestart: Bool
     var supportsSplit: Bool
+    /// Значок не поместился в строку меню: библиотека подсказывает, как его вернуть.
+    var menuIconHidden = false
 
     func dictionary() -> [String: Any] {
         var d: [String: Any] = ["phase": phase.rawValue, "auto": autoRecord, "upload": upload,
@@ -127,6 +129,7 @@ struct ControlStatus: Equatable {
         if let screenCaptureGranted { d["screenCaptureGranted"] = screenCaptureGranted }
         d["supportsRestart"] = supportsRestart
         d["supportsSplit"] = supportsSplit
+        d["iconHidden"] = menuIconHidden
         return d
     }
 
@@ -155,6 +158,7 @@ struct ControlStatus: Equatable {
         screenCaptureGranted = d["screenCaptureGranted"] as? Bool
         supportsRestart = d["supportsRestart"] as? Bool ?? false
         supportsSplit = d["supportsSplit"] as? Bool ?? false
+        menuIconHidden = d["iconHidden"] as? Bool ?? false
     }
 
     var isRecording: Bool { phase == .recording }
