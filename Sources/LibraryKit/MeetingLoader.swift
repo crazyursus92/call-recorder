@@ -27,7 +27,8 @@ public enum MeetingLoader {
         // У перенесённой из заметок встречи название есть в import.json, даже если в meta.json его нет.
         let imported = meta?.windowTitle == nil && session?.windowTitle == nil
             ? RawJSON.decode(RawImport.self, from: file("import.json")) : nil
-        let rawTitle = (meta?.windowTitle ?? session?.windowTitle ?? imported?.title)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawTitle = (MeetingTitle.read(directory) ?? meta?.windowTitle ?? session?.windowTitle ?? imported?.title)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         let title = (rawTitle?.isEmpty == false ? rawTitle : nil) ?? "Встреча \(shortDate(started))"
         let rawSplit = meta?.split ?? session?.split
         let split = rawSplit.map { SplitLinks(previousID: $0.previousId, nextID: $0.nextId) }

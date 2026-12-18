@@ -121,6 +121,19 @@ struct SettingsForm: View {
                 toggle("Не обрабатывать во время записи", .avoidRecording)
             }
             Section {
+                toggle("Разбирать встречи автоматически", .autoAnalysis,
+                       detail: "После расшифровки текст встречи уходит в выбранный сервис, и вкладки «Резюме», «Задачи» и «Договорённости» заполняются сами.")
+                Picker("Сервис разбора", selection: binding({ state.analysisService }, SettingsCommand.analysisService)) {
+                    Text("Claude").tag("claude-code")
+                    Text("ChatGPT").tag("codex-cli")
+                }
+                .accessibilityIdentifier("analysisService")
+            } header: {
+                Text("Разбор встреч")
+            } footer: {
+                hint("Нужна установленная программа Claude Code или Codex с входом по подписке. Выбранный сервис используется и для кнопки «Разобрать». Уже разобранные встречи повторно не отправляются, пока не изменится расшифровка.")
+            }
+            Section {
                 if inlineModelPicker {
                     modelPicker.pickerStyle(.radioGroup)
                 } else {

@@ -6,7 +6,7 @@ public typealias SettingsCall = @convention(c) (UnsafePointer<CChar>, SettingsEv
 
 public enum SettingsToggle: String, Codable, Hashable, CaseIterable {
     case split, badge, launch, autoRecord, speakers, speakerDebug, acOnly, avoidRecording
-    case api, urlCommands, publicStatus, updateAuto, upload
+    case api, urlCommands, publicStatus, updateAuto, upload, autoAnalysis
 }
 
 public enum SettingsPermission: String, Codable, CaseIterable {
@@ -98,6 +98,7 @@ public struct SettingsState: Codable {
     public var apps: [SettingsAppChoice] = []
     public var models: [SettingsModelChoice] = []
     public var selectedModel = ""
+    public var analysisService = "claude-code"
     public var folder = ""
     public var hasCustomFolder = false
     public var folderLocked = false
@@ -128,6 +129,8 @@ public enum SettingsCommand: Codable {
     case exclusions(String), ownNames(String)
     case enableApp(String, Bool), addApp, removeApp(String)
     case selectModel(String), openModels
+    /// Сервис разбора: `claude-code` или `codex-cli`.
+    case analysisService(String)
     case chooseFolder, defaultFolder, migrate
     case saveS3(SettingsS3Fields, secret: String, test: Bool)
     case copyToken

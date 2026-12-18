@@ -1,3 +1,4 @@
+import AnalysisKit
 import AppKit
 import LibraryKit
 import SwiftUI
@@ -7,6 +8,13 @@ struct MeetingDetailView: View {
     @ObservedObject var model: MeetingModel
     @ObservedObject var library: LibraryModel
     @ObservedObject private var jobs: JobController
+    @ObservedObject private var analysis = AnalysisCenter.shared
+    @StateObject private var digest = DigestLoader()
+    /// Выбранная вкладка; nil — по умолчанию для этой встречи.
+    @State private var chosenTab: MeetingTab?
+    @State private var editingTitle = false
+    @State private var titleDraft = ""
+    @FocusState private var titleFocused: Bool
 
     init(model: MeetingModel, library: LibraryModel) {
         self.model = model
@@ -19,19 +27,90 @@ struct MeetingDetailView: View {
             header
             if let banner = bannerText { StatusBanner(model: model, text: banner, jobs: jobs) }
             if let n = model.notice { NoticeBar(notice: n) { model.dismissNotice() } }
+            tabPicker
             Divider()
-            TranscriptArea(model: model, cursor: model.cursor, processing: model.job != nil)
-                .safeAreaInset(edge: .bottom, spacing: 0) { PlayerPanel(model: model, playback: model.playback) }
+            Group {
+                if let part = tab.part {
+                    DigestTabView(tab: tab, entry: currentDigest[part], canAnalyse: hasSpeech) {
+                        analysis.templateID = tab.templateID
+                        analysis.open(model.id)
+                    }
+                } else {
+                    TranscriptArea(model: model, cursor: model.cursor, processing: model.job != nil)
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) { PlayerPanel(model: model, playback: model.playback) }
         }
         .frame(minWidth: 480, maxHeight: .infinity)
         .background(Color(nsColor: .textBackgroundColor))
         .toolbar { toolbar }
         .analysisSheet(model: model)
+        .task(id: DigestLoader.key(model.summary, analysing: analysis.running?.meetingID == model.id)) {
+            await digest.load(model.summary)
+        }
+        .onChange(of: model.id) { _, _ in chosenTab = nil; editingTitle = false }
         .environment(\.whoIs, WhoIsAction { [weak model, weak library] speakerID in
             guard let model, let library, case .loaded(let p) = model.content,
                   let info = p.speakers.first(where: { $0.id == speakerID }), info.isAssignable else { return }
             library.modal = .whoIs(WhoIsModel(speaker: info, meeting: model, library: library))
         })
+    }
+
+    /// Название: двойной щелчок или карандаш — правка, Return или уход фокуса — сохранить, Esc — отменить.
+    /// Пустое название возвращает прежнее (из окна созвона или заметки).
+    @ViewBuilder private var titleRow: some View {
+        if editingTitle {
+            TextField("Название встречи", text: $titleDraft)
+                .textFieldStyle(.plain)
+                .font(.title.weight(.bold))
+                .focused($titleFocused)
+                .onSubmit { finishRename(save: true) }
+                .onExitCommand { finishRename(save: false) }
+                .onChange(of: titleFocused) { _, focused in if !focused { finishRename(save: true) } }
+                .accessibilityLabel("Название встречи")
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(model.summary.title).font(.title.weight(.bold)).lineLimit(2)
+                    .onTapGesture(count: 2) { startRename() }
+                Button { startRename() } label: { Image(systemName: "pencil") }
+                    .buttonStyle(.borderless).foregroundStyle(.secondary)
+                    .help("Переименовать встречу")
+                    .accessibilityLabel("Переименовать встречу")
+            }
+        }
+    }
+
+    private func startRename() {
+        titleDraft = model.summary.title
+        editingTitle = true
+        DispatchQueue.main.async { titleFocused = true }
+    }
+
+    private func finishRename(save: Bool) {
+        guard editingTitle else { return }
+        editingTitle = false
+        if save { model.rename(titleDraft) }
+    }
+
+    /// Пока разбор этой встречи не прочитан, вкладки итога пустые: не показываем чужой итог.
+    private var currentDigest: MeetingDigest { digest.loadedFor == model.id ? digest.digest : MeetingDigest() }
+
+    private var tab: MeetingTab { chosenTab ?? MeetingTab.initial(for: currentDigest) }
+
+    private var tabPicker: some View {
+        Picker("Раздел", selection: Binding(get: { tab }, set: { chosenTab = $0 })) {
+            ForEach(MeetingTab.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 24).padding(.bottom, 10)
+    }
+
+    private var hasSpeech: Bool {
+        if case .loaded(let p) = model.content { return p.lines.contains { !$0.text.isEmpty } }
+        return false
     }
 
     private var bannerText: String? {
@@ -41,7 +120,7 @@ struct MeetingDetailView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(model.summary.title).font(.title.weight(.bold)).lineLimit(2)
+            titleRow
             Text([DateText.long(model.summary.startedAt), Formatting.duration(model.summary.durationSec), model.summary.appName]
                     .joined(separator: " · "))
                 .font(.callout).foregroundStyle(.secondary)
@@ -72,6 +151,7 @@ struct MeetingDetailView: View {
                     .disabled(!hasTranscript)
                 Button { model.exportMarkdown() } label: { Label("Экспорт в Markdown…", systemImage: "square.and.arrow.up") }
                     .disabled(!hasTranscript)
+                Button { startRename() } label: { Label("Переименовать…", systemImage: "pencil") }
                 Divider()
                 Button { model.revealInFinder() } label: { Label("Показать в Finder", systemImage: "folder") }
             } label: { Label("Ещё", systemImage: "ellipsis") }

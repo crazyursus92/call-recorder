@@ -61,6 +61,12 @@ struct RecordingCatalog {
         let durationSec: Int
     }
 
+    /// Название, заданное человеком в Библиотеке (`title.json`); важнее названия окна из `meta.json`.
+    private struct OwnTitle: Decodable {
+        let schema: Int
+        let title: String
+    }
+
     private struct Capture: Decodable {
         let status: String
         let startedAt: String
@@ -151,7 +157,9 @@ struct RecordingCatalog {
         let directory = recording.directory
         let decoded: Meta? = decode("meta.json", in: directory)
         let meta = decoded?.recordingId == id ? decoded : nil
-        let title = meta?.windowTitle
+        let own: OwnTitle? = decode("title.json", in: directory)
+        let ownTitle = own.flatMap { $0.schema == 1 ? $0.title.trimmingCharacters(in: .whitespacesAndNewlines) : nil }
+        let title = ownTitle?.isEmpty == false ? ownTitle : meta?.windowTitle
         let appName = meta?.appName ?? "Неизвестно"
         if let query, title?.localizedCaseInsensitiveContains(query) != true,
            !appName.localizedCaseInsensitiveContains(query) { return nil }

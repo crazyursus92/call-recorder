@@ -1,5 +1,7 @@
+import AnalysisKit
 import Foundation
 import LibraryKit
+import os
 import SettingsBridge
 
 /// SwiftUI загружается только в процессы окон.
@@ -36,4 +38,31 @@ public func callrecSettingsModels(_ json: UnsafePointer<CChar>) -> UnsafeMutable
     }
     guard let data = try? JSONEncoder().encode(result) else { return nil }
     return String(decoding: data, as: UTF8.self).withCString { strdup($0) }
+}
+
+/// Автоматический разбор одной записи (`CallRecorder --analyze`): аргументы — `[каталог, сервис]`.
+/// Здесь, а не в основном бинарнике: классы AnalysisKit и LibraryKit живут только в LibraryRuntime.
+@_cdecl("callrecRunAnalysis")
+public func callrecRunAnalysis(_ json: UnsafePointer<CChar>) -> Int32 {
+    guard let arguments = try? JSONDecoder().decode([String].self, from: Data(String(cString: json).utf8)),
+          arguments.count == 2 else { return 2 }
+    let directory = URL(fileURLWithPath: arguments[0], isDirectory: true)
+    guard let meeting = MeetingLoader.load(directory, folder: .current) else { return 0 }
+    let log = Logger(subsystem: "org.aozhiganov.callrecorder", category: "analysis")
+    final class Box: @unchecked Sendable { var value: [AutoAnalysis.Outcome] = [] }
+    let box = Box(), done = DispatchSemaphore(value: 0)
+    let service = AutoAnalysis.service(arguments[1])
+    Task.detached {
+        box.value = await AutoAnalysis.run(meeting: meeting, service: service, runner: AnalysisRunner())
+        done.signal()
+    }
+    done.wait()
+    for outcome in box.value {
+        if let error = outcome.error {
+            log.error("auto analysis \(outcome.template, privacy: .public): \(error, privacy: .public)")
+        } else {
+            log.info("auto analysis \(outcome.template, privacy: .public): saved")
+        }
+    }
+    return box.value.contains { $0.error != nil } ? 1 : 0
 }

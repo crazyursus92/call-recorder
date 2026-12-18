@@ -185,4 +185,35 @@ final class MeetingModel: ObservableObject {
     }
 
     func revealInFinder() { SystemActions.current.reveal(summary.directory) }
+
+    /// Своё название встречи (`title.json`). Пустое возвращает прежнее; копия уходит в S3 следующим проходом.
+    func rename(_ text: String) {
+        // Ничего не меняется: то же название или пустое, когда своего названия и так нет.
+        if let normalized = MeetingTitle.normalize(text) {
+            guard normalized != summary.title else { return }
+        } else {
+            guard MeetingTitle.read(summary.directory) != nil else { return }
+        }
+        do {
+            try MeetingTitle.write(text, in: summary.directory)
+            library?.reloadMeeting(directory: summary.directory)
+            ExtrasChanged.post()
+        } catch {
+            library?.jobs.notice = .init(meetingID: summary.id, text: "Не удалось переименовать встречу: \(error.localizedDescription)",
+                                         isError: true)
+        }
+    }
+}
+
+/// Основное приложение отправляет в S3 всё, кроме звука, после этого уведомления (см. AppExtras).
+enum ExtrasChanged {
+    static var name: Notification.Name {
+        let base = "org.aozhiganov.callrecorder.extras.changed"
+        let scope = ProcessInfo.processInfo.environment["CALLRECORDER_DIAGNOSTIC_SCOPE"] ?? ""
+        return Notification.Name(scope.isEmpty ? base : base + ".diagnostic." + scope)
+    }
+
+    static func post() {
+        DistributedNotificationCenter.default().postNotificationName(name, object: nil, userInfo: nil, deliverImmediately: true)
+    }
 }

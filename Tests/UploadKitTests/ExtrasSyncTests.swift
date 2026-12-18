@@ -95,6 +95,12 @@ final class ExtrasSyncTests: XCTestCase {
         XCTAssertEqual(Set(third.uploaded),
                        ["2026/12/10/20261210-110002-ab12/transcript.json", "people/voices.sqlite.enc"])
 
+        try Data(#"{"schema":1,"title":"Планёрка"}"#.utf8).write(to: imported.appendingPathComponent("title.json"))
+        try Data(#"{"schema":1,"title":"Ещё не выгружено"}"#.utf8).write(to: local.appendingPathComponent("title.json"))
+        let renamed = await sync.run()
+        XCTAssertEqual(renamed.uploaded, ["2026/12/12/20261212-090000-ef56/title.json"],
+                       "Новое название уходит в S3 рядом с расшифровкой; запись без выгруженного звука ждёт")
+
         transport.failing = ["calls/people/p1.md"]
         try Data("# Олег Минин\n".utf8).write(to: people.appendingPathComponent("p1.md"))
         let failed = await sync.run()

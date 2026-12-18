@@ -117,8 +117,11 @@ final class SettingsBridgeHost {
         .speakers: Keys.speakerDetection, .speakerDebug: Keys.speakerDebugImages,
         .acOnly: ProcessingPreferences.acOnly, .avoidRecording: ProcessingPreferences.avoidRecording,
         .api: Keys.apiEnabled, .urlCommands: Keys.urlCommands, .publicStatus: Keys.publicStatus,
-        .updateAuto: Keys.updateAuto, .upload: Keys.s3Upload,
+        .updateAuto: Keys.updateAuto, .upload: Keys.s3Upload, .autoAnalysis: Keys.autoAnalysis,
     ]
+
+    /// Сервисы разбора, первый — по умолчанию (значения AnalysisService).
+    static let analysisServices = ["claude-code", "codex-cli"]
 
     init(preferences: AppPreferences, services: SettingsServices, root: URL, folderLocked: Bool) {
         self.preferences = preferences
@@ -138,6 +141,8 @@ final class SettingsBridgeHost {
         state.retentionDays = min(365, max(0, preferences.integer(forKey: Keys.retentionDays)))
         state.exclusions = (preferences.stringArray(forKey: Keys.exclusions) ?? []).joined(separator: "\n")
         state.ownNames = preferences.string(forKey: Keys.speakerOwnNames) ?? ""
+        state.analysisService = Self.analysisServices.contains(preferences.string(forKey: Keys.analysisService) ?? "")
+            ? preferences.string(forKey: Keys.analysisService)! : Self.analysisServices[0]
         state.s3.endpoint = preferences.string(forKey: Keys.s3Endpoint) ?? ""
         state.s3.region = preferences.string(forKey: Keys.s3Region) ?? ""
         state.s3.bucket = preferences.string(forKey: Keys.s3Bucket) ?? ""
@@ -180,6 +185,10 @@ final class SettingsBridgeHost {
         case let .ownNames(text):
             state.ownNames = text
             write(text, Keys.speakerOwnNames)
+        case let .analysisService(id):
+            guard Self.analysisServices.contains(id) else { break }
+            state.analysisService = id
+            write(id, Keys.analysisService)
         case let .enableApp(id, enabled):
             if apps.choices.contains(id) {
                 apps.setEnabled(enabled, id: id)

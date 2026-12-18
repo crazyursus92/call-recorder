@@ -25,6 +25,9 @@ enum Keys {
     static let onboardingDone = "onboardingDone"
     static let updateAuto = "updateAuto"
     static let updateLastCheck = "updateLastCheck"
+    /// Разбор после расшифровки и его сервис (общий с листом «Разобрать»); см. AutoAnalysis.
+    static let autoAnalysis = "autoAnalysis"
+    static let analysisService = "analysisService"
     // Плашка записи (не из контракта, только приложение).
     static let showRecordingBadge = "showRecordingBadge"
     static let badgeEdge = "badgeEdge"

@@ -13,8 +13,15 @@ if let first = CommandLine.arguments.dropFirst().first, first == "--process" || 
     if VoiceCLI.shouldProcessLocally(arguments) { VoiceCLI.processLocally(arguments: arguments) }
     let code = ProcessingLoader.run(arguments: arguments)
     // Расшифровка готова или пересобрана: основной процесс отправит её в S3.
-    if code == 0, first == "--process" { ExtrasNotice.post() }
+    if code == 0, first == "--process" {
+        ExtrasNotice.post()
+        AnalyzeCLI.spawnAfterProcessing(arguments)
+    }
     exit(code)
+}
+
+if CommandLine.arguments.dropFirst().first == AnalyzeCLI.argument {
+    exit(AnalyzeCLI.run(arguments: Array(CommandLine.arguments.dropFirst())))
 }
 
 if CommandLine.arguments.dropFirst().first == ImportNotesCLI.argument {

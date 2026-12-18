@@ -6,7 +6,7 @@ import os
 /// Ключи только на запись (PutObject), поэтому из S3 ничего не удаляется: изменённый файл перезаписывается.
 ///
 /// Ключи объектов:
-/// - `<prefix>/YYYY/MM/DD/<recording_id>/transcript.json|transcript.md` — рядом со звуком;
+/// - `<prefix>/YYYY/MM/DD/<recording_id>/transcript.json|transcript.md|title.json` — рядом со звуком;
 /// - `<prefix>/people/<person_id>.md` — карточки людей;
 /// - `<prefix>/people/voices.sqlite.enc` — банк голосов, AES-GCM (см. `BackupCrypto`).
 public final class ExtrasSync: @unchecked Sendable {
@@ -19,7 +19,8 @@ public final class ExtrasSync: @unchecked Sendable {
     public static let voicesKey = "people/voices.sqlite.enc"
     /// Признак записи, перенесённой из заметок: у неё нет звука, но расшифровку отправляем.
     public static let importMarker = "import.json"
-    static let transcriptFiles = ["transcript.json", "transcript.md"]
+    /// Файлы записи, кроме звука: расшифровка и название, заданное в Библиотеке.
+    static let recordingFiles = ["transcript.json", "transcript.md", "title.json"]
 
     private let root: URL
     private let folders: @Sendable () -> [URL]
@@ -129,7 +130,7 @@ public final class ExtrasSync: @unchecked Sendable {
 
         for (id, directory) in recordings() {
             guard let path = Self.datePath(id) else { continue }
-            for name in Self.transcriptFiles {
+            for name in Self.recordingFiles {
                 guard let data = try? Data(contentsOf: directory.appendingPathComponent(name)) else { continue }
                 await send(data, key: "\(path)/\(id)/\(name)",
                            type: name.hasSuffix(".json") ? "application/json" : "text/markdown; charset=utf-8",

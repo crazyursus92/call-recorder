@@ -199,6 +199,8 @@ final class PressRun {
         await filters()
         await importing()
         await toolbarActions()
+        await meetingTabs()
+        await rename()
         await transcript()
         await whoIs()
         await processing()
@@ -396,9 +398,68 @@ final class PressRun {
         check("части разделённой встречи: переход к первой", await until { model.selection == id("week") })
     }
 
+    /// Реплики видны только на вкладке «Диалог»: встреча с резюме открывается на нём.
+    private func showDialog() async {
+        await press("Диалог", role: "AXRadioButton")
+        await pause()
+        driver.wake()
+    }
+
+    private func meetingTabs() async {
+        section("Вкладки встречи")
+        await open("plan")
+        check("встреча с резюме открывается на «Резюме»", await waitFor("Главное", prefix: true) != nil)
+        await press("Задачи", role: "AXRadioButton")
+        check("«Задачи» из разбора «Решения и задачи»", await waitFor("•  Тимур Садыков: выкатить оплату", prefix: true) != nil)
+        await press("Договорённости", role: "AXRadioButton")
+        check("«Договорённости»", await waitFor("•  Оплата идёт первой", prefix: true) != nil)
+        await press("Диалог", role: "AXRadioButton")
+        check("«Диалог» показывает реплики", await waitFor("Я, 0:16", prefix: true) != nil)
+        await open("retr")
+        check("встреча без резюме открывается на диалоге", await waitFor("Резюме пока нет", prefix: true) == nil)
+        await press("Резюме", role: "AXRadioButton")
+        check("пустое «Резюме» предлагает разобрать", await waitFor("Резюме пока нет", prefix: true) != nil)
+    }
+
+    private func rename() async {
+        section("Название встречи")
+        await open("plan")
+        guard let d = model.detail else { return }
+        let original = d.summary.title
+        let file = d.summary.directory.appendingPathComponent(MeetingTitle.fileName)
+        func edit(_ text: String?) async {
+            await press("Переименовать встречу")
+            await pause()
+            if let text {
+                await key(0, "a", .command)
+                driver.type(text)
+            }
+        }
+        await edit("Планёрка: новое имя")
+        check("карандаш открывает правку названия", driver.window.firstResponder is NSText)
+        await key(36, "\r")
+        check("Return сохраняет название", await until { model.detail?.summary.title == "Планёрка: новое имя" },
+              model.detail?.summary.title ?? "")
+        check("название записано в title.json", MeetingTitle.read(d.summary.directory) == "Планёрка: новое имя")
+        check("список показывает новое название",
+              model.meetings.first { $0.id == id("plan") }?.title == "Планёрка: новое имя")
+        await edit("Не то")
+        await escape()
+        await pause()
+        check("Esc отменяет правку", model.detail?.summary.title == "Планёрка: новое имя" && driver.window.firstResponder as? NSText == nil)
+        await edit("")
+        await key(0, "a", .command)
+        await key(51, "\u{7f}")
+        await key(36, "\r")
+        check("пустое название возвращает прежнее", await until { model.detail?.summary.title == original }
+              && !FileManager.default.fileExists(atPath: file.path), model.detail?.summary.title ?? "")
+        driver.window.makeFirstResponder(nil)
+    }
+
     private func transcript() async {
         section("Расшифровка: переход по времени")
         await open("plan")
+        await showDialog()
         guard let d = model.detail else { return }
         d.seek(to: 0); await pause()
         await tap("Я, 0:16", prefix: true, x: 0.6)
@@ -422,6 +483,7 @@ final class PressRun {
     private func whoIs() async {
         section("«Кто это?»")
         await open("plan")
+        await showDialog()
         func voices() -> [String] { log("voices.log") }
         await tap("Марина Ковалёва", role: "AXButton")
         check("имя в легенде открывает «Кто это?»", model.modal != nil)

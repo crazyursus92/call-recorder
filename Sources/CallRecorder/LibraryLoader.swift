@@ -33,6 +33,21 @@ enum LibraryLoader {
         return json.withCString { run($0) }
     }
 
+    /// Разбор записи в LibraryRuntime (`callrecRunAnalysis`): `[каталог, сервис]`.
+    static func runAnalysis(_ arguments: [String]) -> Int32 {
+        let executable = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
+        let adjacent = executable.deletingLastPathComponent()
+        let candidates = [adjacent.deletingLastPathComponent().appendingPathComponent("Frameworks/libLibraryRuntime.dylib"),
+                          adjacent.appendingPathComponent("libLibraryRuntime.dylib")]
+        guard let library = candidates.first(where: { FileManager.default.fileExists(atPath: $0.path) }),
+              let handle = dlopen(library.path, RTLD_NOW | RTLD_LOCAL),
+              let entry = dlsym(handle, "callrecRunAnalysis"),
+              let data = try? JSONEncoder().encode(arguments) else { return loadFailure() }
+        typealias Entry = @convention(c) (UnsafePointer<CChar>) -> Int32
+        let run = unsafeBitCast(entry, to: Entry.self)
+        return String(decoding: data, as: UTF8.self).withCString { run($0) }
+    }
+
     private static func loadFailure() -> Int32 {
         FileHandle.standardError.write(Data("Не удалось загрузить LibraryRuntime\n".utf8))
         return 1
