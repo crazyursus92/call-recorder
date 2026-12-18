@@ -190,7 +190,7 @@ else
   DR="$(codesign -d --requirements - "$APP" 2>/dev/null | { sed -n 's/^# designated => //p; s/^designated => //p' || true; })"
   DR="${DR%%$'\n'*}"
   [ -n "$DR" ] || die "не прочитал designated requirement текущего приложения"
-  codesign --verify --strict -R "$DR" "$NEW_APP" \
+  codesign --verify --strict -R "=$DR" "$NEW_APP" \
     || die "распакованное приложение не удовлетворяет designated requirement текущего"
 fi
 
